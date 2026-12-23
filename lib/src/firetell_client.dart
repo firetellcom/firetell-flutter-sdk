@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:developer' as developer;
 
 import 'api/api_client.dart';
@@ -12,7 +11,8 @@ import 'constants/api_endpoints.dart';
 import 'constants/ice_servers.dart';
 import 'models/models.dart';
 import 'push/push_token_service.dart';
-import 'realtime/sse_stream_client.dart';
+import 'realtime/realtime_events.dart';
+import 'realtime/sse_stream_client.dart' show SseConnectionState;
 import 'utils/device_id.dart';
 import 'utils/jwt_decoder.dart';
 
@@ -61,9 +61,8 @@ class FiretellClient {
     if (jwt.isEmpty) throw ArgumentError('jwt is required');
     if (_jwtPayload == null) throw ArgumentError('Invalid JWT');
 
-    _baseUrl = _validateDomain(domain);
-    _readyCompleter = Completer<Session>();
-    _fetchWorkspaceMetadata();
+    _baseUrl = _normalizeDomain(domain);
+    _initialize();
   }
 
   // ─── Public Properties ────────────────────────────────────────────
@@ -87,7 +86,7 @@ class FiretellClient {
   DateTime? get iceServersExpiresAt => _iceServerManager.expiresAt;
 
   /// Whether the SSE stream is currently connected.
-  bool get isConnected => _connected;
+  bool get isConnected => _events.isConnected;
 
   /// The SDK version string.
   String get version => sdkVersion;
@@ -109,63 +108,29 @@ class FiretellClient {
 
   // ─── Event Streams ─────────────────────────────────────────────────
 
-  final _callRingController = StreamController<CallRingParams>.broadcast();
-  final _callOfferController = StreamController<Call>.broadcast();
-  final _callCreatedController =
-      StreamController<Map<String, dynamic>>.broadcast();
-  final _callStartedController =
-      StreamController<Map<String, dynamic>>.broadcast();
-  final _callAnsweredController =
-      StreamController<Map<String, dynamic>>.broadcast();
-  final _callEndedController =
-      StreamController<Map<String, dynamic>>.broadcast();
-  final _callCanceledController =
-      StreamController<Map<String, dynamic>>.broadcast();
-  final _agentStateController =
-      StreamController<Map<String, dynamic>>.broadcast();
-  final _sessionController = StreamController<Session?>.broadcast();
-  final _errorController = StreamController<Object>.broadcast();
-  final _connectionStateController =
-      StreamController<SseConnectionState>.broadcast();
-
-  // Call Center SMS real-time streams
-  final _messageReceivedController =
-      StreamController<MessageReceivedEvent>.broadcast();
-  final _messageSentController =
-      StreamController<MessageSentEvent>.broadcast();
-  final _messageUpdatedController =
-      StreamController<MessageUpdatedEvent>.broadcast();
-  final _conversationUpdatedController =
-      StreamController<ConversationUpdatedEvent>.broadcast();
-
   /// Incoming call ring notification (from SSE stream).
-  Stream<CallRingParams> get onCallRing => _callRingController.stream;
+  Stream<CallRingParams> get onCallRing => _events.callRing.stream;
 
   /// Incoming call offer with SDP ready (Call has WS connected).
-  Stream<Call> get onCallOffer => _callOfferController.stream;
+  Stream<Call> get onCallOffer => _events.callOffer.stream;
 
   /// New call created in workspace.
-  Stream<Map<String, dynamic>> get onCallCreated =>
-      _callCreatedController.stream;
+  Stream<Map<String, dynamic>> get onCallCreated => _events.callCreated.stream;
 
   /// Call started (ringing at destination).
-  Stream<Map<String, dynamic>> get onCallStarted =>
-      _callStartedController.stream;
+  Stream<Map<String, dynamic>> get onCallStarted => _events.callStarted.stream;
 
   /// Call answered.
-  Stream<Map<String, dynamic>> get onCallAnswered =>
-      _callAnsweredController.stream;
+  Stream<Map<String, dynamic>> get onCallAnswered => _events.callAnswered.stream;
 
   /// Call ended.
-  Stream<Map<String, dynamic>> get onCallEnded => _callEndedController.stream;
+  Stream<Map<String, dynamic>> get onCallEnded => _events.callEnded.stream;
 
   /// Call canceled (before answer).
-  Stream<Map<String, dynamic>> get onCallCanceled =>
-      _callCanceledController.stream;
+  Stream<Map<String, dynamic>> get onCallCanceled => _events.callCanceled.stream;
 
   /// Agent state changed.
-  Stream<Map<String, dynamic>> get onAgentState =>
-      _agentStateController.stream;
+  Stream<Map<String, dynamic>> get onAgentState => _events.agentState.stream;
 
   /// Session state changed (null on logout/destroy).
   Stream<Session?> get onSession => _sessionController.stream;
@@ -174,24 +139,19 @@ class FiretellClient {
   Stream<Object> get onError => _errorController.stream;
 
   /// SSE connection state changes.
-  Stream<SseConnectionState> get onConnectionState =>
-      _connectionStateController.stream;
+  Stream<SseConnectionState> get onConnectionState => _events.connectionState.stream;
 
   /// Inbound SMS/MMS message received from customer.
-  Stream<MessageReceivedEvent> get onMessageReceived =>
-      _messageReceivedController.stream;
+  Stream<MessageReceivedEvent> get onMessageReceived => _events.messageReceived.stream;
 
   /// Outbound SMS/MMS message sent by any agent in the workspace/team.
-  Stream<MessageSentEvent> get onMessageSent =>
-      _messageSentController.stream;
+  Stream<MessageSentEvent> get onMessageSent => _events.messageSent.stream;
 
   /// Message carrier delivery status updated (`queued`, `sent`, `delivered`, `failed`).
-  Stream<MessageUpdatedEvent> get onMessageUpdated =>
-      _messageUpdatedController.stream;
+  Stream<MessageUpdatedEvent> get onMessageUpdated => _events.messageUpdated.stream;
 
   /// Conversation thread updated (status, assignment, unread count, or last message).
-  Stream<ConversationUpdatedEvent> get onConversationUpdated =>
-      _conversationUpdatedController.stream;
+  Stream<ConversationUpdatedEvent> get onConversationUpdated => _events.conversationUpdated.stream;
 
   // ─── Private State ─────────────────────────────────────────────────
 
@@ -199,11 +159,9 @@ class FiretellClient {
   JwtPayload? _jwtPayload;
   late String _baseUrl;
   Session? _session;
-  bool _connected = false;
-  late Completer<Session> _readyCompleter;
-  SseStreamClient? _sseClient;
-  StreamSubscription<SseEvent>? _sseSub;
-  StreamSubscription<SseConnectionState>? _sseStateSub;
+  final Completer<Session> _readyCompleter = Completer<Session>();
+  final _sessionController = StreamController<Session?>.broadcast();
+  final _errorController = StreamController<Object>.broadcast();
 
   late final ApiClient _apiClient =
       ApiClient(baseUrl: _baseUrl, readToken: () => _jwt);
@@ -218,35 +176,43 @@ class FiretellClient {
     defaultWebSocketUrl:
         'wss://${_baseUrl.replaceFirst(RegExp(r'^https?://'), '')}/ws',
   );
+  late final RealtimeEvents _events = RealtimeEvents(
+    onIncomingCall: _callManager.handleRing,
+    onCallOver: _callManager.closeCall,
+    onConnectionRejected: (Exception error) {
+      _session = null;
+      _errorController.add(error);
+      _sessionController.add(null);
+    },
+  );
 
   // ─── Initialization ────────────────────────────────────────────────
 
-  String _validateDomain(String domain) {
+  /// `ws_123.firetell.app/` → `https://ws_123.firetell.app`
+  static String _normalizeDomain(String domain) {
     if (domain.isEmpty) throw ArgumentError('Workspace domain is required');
-    var d = domain;
-    if (d.endsWith('/')) d = d.substring(0, d.length - 1);
-    if (!d.startsWith('https://') && !d.startsWith('http://')) {
-      d = 'https://$d';
-    }
-    return d;
+    final String address =
+        domain.endsWith('/') ? domain.substring(0, domain.length - 1) : domain;
+    return address.startsWith(RegExp('https?://'))
+        ? address
+        : 'https://$address';
   }
 
-  Future<void> _fetchWorkspaceMetadata() async {
+  /// Loads the workspace settings, opens the event stream, then completes
+  /// [ready].
+  Future<void> _initialize() async {
     try {
-      final Map<String, dynamic> data =
+      final Map<String, dynamic> metadata =
           await _apiClient.get(ApiEndpoints.workspaceMetadata);
       final List<dynamic>? webSocketServers =
-          data['ws_servers'] as List<dynamic>?;
+          metadata['ws_servers'] as List<dynamic>?;
       if (webSocketServers != null && webSocketServers.isNotEmpty) {
         _callManager.defaultWebSocketUrl = webSocketServers.first.toString();
       }
-      _iceServerManager.apply(data);
+      _iceServerManager.apply(metadata);
+      _events.connect(url: '$_baseUrl${ApiEndpoints.eventStream}', token: _jwt);
 
-      // Start SSE event stream
-      _initEventStream();
-
-      // Mark session ready
-      final session = Session(
+      final Session session = Session(
         sessionId: 'ses_${DateTime.now().millisecondsSinceEpoch}',
         username: _jwtPayload?.sub ?? '',
         displayName: _jwtPayload?.sub ?? '',
@@ -289,122 +255,7 @@ class FiretellClient {
   /// failure (cached servers are kept).
   Future<bool> refreshIceServers() => _iceServerManager.refresh();
 
-  // ─── SSE Event Stream ──────────────────────────────────────────────
-
-  void _initEventStream() {
-    _sseSub?.cancel();
-    _sseStateSub?.cancel();
-    _sseClient?.close();
-
-    final sseUrl = '$_baseUrl${ApiEndpoints.eventStream}';
-    _sseClient = SseStreamClient(url: sseUrl, token: _jwt);
-
-    _sseSub = _sseClient!.events.listen(_handleSseEvent);
-    _sseStateSub = _sseClient!.connectionState.listen((state) {
-      _connected = state == SseConnectionState.connected;
-      if (!_connectionStateController.isClosed) {
-        _connectionStateController.add(state);
-      }
-    });
-
-    _sseClient!.connect();
-  }
-
-  void _handleSseEvent(SseEvent msg) {
-    final event = msg.event;
-    final data = msg.data as Map<String, dynamic>? ?? {};
-
-    switch (event) {
-      case 'call.ring':
-        final ringParams = CallRingParams(
-          callId: _extractCallId(data),
-          callToken: data['call_token'] as String? ?? '',
-          wsUrl: data['ws_url'] as String?,
-          callerNumber: _extractNestedString(data, 'from', 'number') ??
-              data['caller_number'] as String? ??
-              '',
-          callerName: _extractNestedString(data, 'from', 'name') ??
-              data['caller_name'] as String? ??
-              '',
-          callerAvatar: _extractNestedString(data, 'from', 'avatar') ??
-              data['caller_avatar'] as String?,
-          calleeNumber: _extractNestedString(data, 'to', 'number') ??
-              data['callee_number'] as String? ??
-              '',
-          calleeName: _extractNestedString(data, 'to', 'name') ??
-              data['callee_name'] as String? ??
-              '',
-          isTransfer: data['is_transfer'] == true,
-          transferReason: data['transfer_reason'] as String?,
-          isVideo: data['is_video'] == true,
-        );
-        _callRingController.add(ringParams);
-        _callManager.handleRing(ringParams);
-
-      case 'call.answered':
-        _callAnsweredController.add(data);
-
-      case 'call.canceled':
-        _callManager.closeCall(_extractCallId(data));
-        _callCanceledController.add(data);
-
-      case 'call.ended':
-        _callManager.closeCall(_extractCallId(data));
-        _callEndedController.add(data);
-
-      case 'call.created':
-        _callCreatedController.add(data);
-
-      case 'call.started':
-        _callStartedController.add(data);
-
-      case 'agent.state' || 'agent.state.forced':
-        _agentStateController.add(data);
-
-      case 'message.received':
-        final eventData = MessageReceivedEvent.fromJson(data);
-        if (!_messageReceivedController.isClosed) {
-          _messageReceivedController.add(eventData);
-        }
-
-      case 'message.sent':
-        final eventData = MessageSentEvent.fromJson(data);
-        if (!_messageSentController.isClosed) {
-          _messageSentController.add(eventData);
-        }
-
-      case 'message.updated':
-        final eventData = MessageUpdatedEvent.fromJson(data);
-        if (!_messageUpdatedController.isClosed) {
-          _messageUpdatedController.add(eventData);
-        }
-
-      case 'conversation.updated':
-        final eventData = ConversationUpdatedEvent.fromJson(data);
-        if (!_conversationUpdatedController.isClosed) {
-          _conversationUpdatedController.add(eventData);
-        }
-
-      case 'system.error':
-        developer.log(
-          'SSE system error: $data',
-          name: 'FiretellSDK',
-        );
-        if (data['code'] == 'SSE_LIMIT_EXCEEDED') {
-          _sseClient?.close();
-          _session = null;
-          _errorController.add(
-            Exception(data['message'] ?? 'SSE connection limit exceeded'),
-          );
-          _sessionController.add(null);
-        }
-
-      default:
-        if (event != 'system.ping') {
-          // Forward unhandled events for consumer flexibility
-        }
-    }
-  }
+  // ─── Push ──────────────────────────────────────────────────────────
 
   /// Ingest and parse an incoming push notification payload for SMS messages or conversations.
   ///
@@ -412,52 +263,8 @@ class FiretellClient {
   /// event matches `message.received` or `conversation.updated`.
   ///
   /// Returns `true` if the payload was recognized and handled.
-  bool handlePushEvent(Map<String, dynamic> payload) {
-    var data = payload;
-    var event = payload['event']?.toString();
-
-    // 1. Unwrap data if nested in 'data' map or 'data' JSON string (FCM payloads)
-    if (payload['data'] != null) {
-      if (payload['data'] is Map<String, dynamic>) {
-        data = payload['data'] as Map<String, dynamic>;
-        event ??= data['event']?.toString();
-      } else if (payload['data'] is Map) {
-        data = (payload['data'] as Map).cast<String, dynamic>();
-        event ??= data['event']?.toString();
-      } else if (payload['data'] is String) {
-        try {
-          final decoded = jsonDecode(payload['data'] as String);
-          if (decoded is Map<String, dynamic>) {
-            data = decoded;
-            event ??= decoded['event']?.toString();
-          } else if (decoded is Map) {
-            data = decoded.cast<String, dynamic>();
-            event ??= data['event']?.toString();
-          }
-        } catch (_) {}
-      }
-    }
-
-    event ??= payload['event']?.toString() ??
-        data['event']?.toString() ??
-        payload['message_data']?['event']?.toString() ??
-        payload['conversation_data']?['event']?.toString();
-
-    if (event == 'message.received') {
-      final msgEvent = MessageReceivedEvent.fromJson(data);
-      if (!_messageReceivedController.isClosed) {
-        _messageReceivedController.add(msgEvent);
-      }
-      return true;
-    } else if (event == 'conversation.updated') {
-      final convEvent = ConversationUpdatedEvent.fromJson(data);
-      if (!_conversationUpdatedController.isClosed) {
-        _conversationUpdatedController.add(convEvent);
-      }
-      return true;
-    }
-    return false;
-  }
+  bool handlePushEvent(Map<String, dynamic> payload) =>
+      _events.handlePush(payload);
 
   // ─── REST API ──────────────────────────────────────────────────────
 
@@ -634,72 +441,20 @@ class FiretellClient {
     _callManager.closeAll();
 
     // 3. Clean up local session and SSE stream
-    _cleanupSession();
+    _events.close();
+    _session = null;
+    _sessionController.add(null);
   }
 
   /// Fully destroy the client — cleanup everything without server
   /// communication.
   void destroy() {
     _callManager.closeAll();
-    _sseSub?.cancel();
-    _sseSub = null;
-    _sseStateSub?.cancel();
-    _sseStateSub = null;
-    _sseClient?.dispose();
-    _sseClient = null;
+    _events.dispose();
     _session = null;
     _jwtPayload = null;
     _jwt = '';
-    _closeControllers();
-  }
-
-  void _cleanupSession() {
-    _session = null;
-    _sessionController.add(null);
-    _sseSub?.cancel();
-    _sseSub = null;
-    _sseStateSub?.cancel();
-    _sseStateSub = null;
-    _sseClient?.close();
-    _sseClient = null;
-  }
-
-  void _closeControllers() {
-    _callRingController.close();
-    _callOfferController.close();
-    _callCreatedController.close();
-    _callStartedController.close();
-    _callAnsweredController.close();
-    _callEndedController.close();
-    _callCanceledController.close();
-    _agentStateController.close();
     _sessionController.close();
     _errorController.close();
-    _connectionStateController.close();
-
-    _messageReceivedController.close();
-    _messageSentController.close();
-    _messageUpdatedController.close();
-    _conversationUpdatedController.close();
-  }
-
-  // ─── Helpers ───────────────────────────────────────────────────────
-
-  String _extractCallId(Map<String, dynamic> data) {
-    return data['data']?['call_id']?.toString() ??
-        data['data']?['id']?.toString() ??
-        data['call_id']?.toString() ??
-        data['id']?.toString() ??
-        '';
-  }
-
-  String? _extractNestedString(
-    Map<String, dynamic> data,
-    String parentKey,
-    String childKey,
-  ) {
-    final parent = data[parentKey];
-    if (parent is Map) return parent[childKey]?.toString();
-    return null;
   }
 }

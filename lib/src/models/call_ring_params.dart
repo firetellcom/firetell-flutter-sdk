@@ -67,6 +67,33 @@ class CallRingParams {
     return CallRingParams.fromApnsPayload(data);
   }
 
+  /// Parse from an SSE `call.ring` event, where each party is either an object
+  /// (`from: {number, name, avatar}`) or flat fields (`caller_number`).
+  factory CallRingParams.fromSseData(
+    Map<String, dynamic> data, {
+    required String callId,
+  }) {
+    final Object? from = data['from'];
+    final Object? to = data['to'];
+    final Map<dynamic, dynamic> caller = from is Map ? from : const {};
+    final Map<dynamic, dynamic> callee = to is Map ? to : const {};
+    return CallRingParams(
+      callId: callId,
+      callToken: data['call_token'] as String? ?? '',
+      wsUrl: data['ws_url'] as String?,
+      callerNumber:
+          (caller['number'] ?? data['caller_number'])?.toString() ?? '',
+      callerName: (caller['name'] ?? data['caller_name'])?.toString() ?? '',
+      callerAvatar: (caller['avatar'] ?? data['caller_avatar'])?.toString(),
+      calleeNumber:
+          (callee['number'] ?? data['callee_number'])?.toString() ?? '',
+      calleeName: (callee['name'] ?? data['callee_name'])?.toString() ?? '',
+      isTransfer: data['is_transfer'] == true,
+      transferReason: data['transfer_reason'] as String?,
+      isVideo: data['is_video'] == true,
+    );
+  }
+
   final String callId;
   final String callToken;
   final String? wsUrl;
