@@ -126,6 +126,21 @@ void main() {
     ]);
   });
 
+  test('uses the ICE servers it was created with', () async {
+    final CallSession pushed = CallSession(iceServers: const [
+      {'urls': 'turn:push.example'},
+    ])
+      ..callId = 'call_2';
+    await pushed.connectSignaling(server.url, fakeJwt());
+    server.send('call.offer', data: {'sdp': 'v=0 offer', 'type': 'offer'});
+    await waitFor(() => pushed.remoteDescription != null);
+    await pushed.accept();
+    expect(iceServersOf(webRtc), [
+      {'urls': 'turn:push.example'},
+    ]);
+    await pushed.destroy();
+  });
+
   test('actions need an active call', () async {
     expect(call.mute, throwsStateError);
     expect(call.unmute, throwsStateError);

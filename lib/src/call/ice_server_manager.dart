@@ -13,11 +13,19 @@ class IceServerManager {
   IceServerManager({
     required ApiClient apiClient,
     required Future<Object?> metadataReady,
-  })  : _apiClient = apiClient,
+  })  : _isLoaded = false,
+        _apiClient = apiClient,
         _metadataReady = metadataReady;
 
-  final ApiClient _apiClient;
-  final Future<Object?> _metadataReady;
+  /// Servers that are never refreshed: for a push call answered before
+  /// `FiretellClient` exists.
+  IceServerManager.fixed(this.iceServers)
+      : _apiClient = null,
+        _metadataReady = null,
+        _isLoaded = true;
+
+  final ApiClient? _apiClient;
+  final Future<Object?>? _metadataReady;
 
   List<Map<String, dynamic>> iceServers = List.from(defaultIceServers);
 
@@ -25,7 +33,7 @@ class IceServerManager {
   DateTime? get expiresAt => _expiresAt;
 
   DateTime? _expiresAt;
-  bool _isLoaded = false;
+  bool _isLoaded;
   Future<bool>? _pendingRefresh;
 
   /// Store the ICE servers found in a server response.
@@ -63,7 +71,7 @@ class IceServerManager {
     // request.
     if (!_isLoaded) {
       try {
-        await _metadataReady.timeout(iceRefreshTimeout);
+        await _metadataReady?.timeout(iceRefreshTimeout);
       } catch (_) {
         // Fall through with whatever is held.
       }
@@ -83,10 +91,11 @@ class IceServerManager {
       _pendingRefresh ??= _fetch().whenComplete(() => _pendingRefresh = null);
 
   Future<bool> _fetch() async {
-    if (!_apiClient.hasToken) return false;
+    final ApiClient? apiClient = _apiClient;
+    if (apiClient == null || !apiClient.hasToken) return false;
     try {
       apply(
-        await _apiClient.get(
+        await apiClient.get(
           ApiEndpoints.iceServers,
           timeout: iceRefreshTimeout,
         ),

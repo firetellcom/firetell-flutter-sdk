@@ -5,8 +5,7 @@ part of 'call_session.dart';
 class OutboundCall extends CallSession {
   OutboundCall({
     required this.callsRepository,
-    required super.iceServers,
-    super.iceServersProvider,
+    required super.iceServerManager,
     super.fallbackTokenProvider,
     super.options,
   }) : super._();

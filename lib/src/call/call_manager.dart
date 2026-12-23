@@ -37,8 +37,7 @@ class CallManager {
   }) async {
     final OutboundCall outboundCall = OutboundCall(
       callsRepository: callsRepository,
-      iceServers: iceServerManager.iceServers,
-      iceServersProvider: iceServerManager.ensureFresh,
+      iceServerManager: iceServerManager,
       fallbackTokenProvider: () => agentToken,
       options: CallOptions(to: to, from: from ?? '', isVideo: isVideo),
     );
@@ -91,8 +90,7 @@ class CallManager {
     required CallOptions options,
   }) async {
     final IncomingCall call = IncomingCall(
-      iceServers: iceServerManager.iceServers,
-      iceServersProvider: iceServerManager.ensureFresh,
+      iceServerManager: iceServerManager,
       fallbackTokenProvider: () => agentToken,
       options: options,
     )..callId = callId;

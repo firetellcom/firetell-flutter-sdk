@@ -153,3 +153,9 @@ class FakeWebRtc {
     }
   }
 }
+
+/// The ICE servers given to the first peer connection.
+Object? iceServersOf(FakeWebRtc webRtc) => (webRtc
+    .callsTo('createPeerConnection')
+    .first
+    .arguments['configuration'] as Map)['iceServers'];

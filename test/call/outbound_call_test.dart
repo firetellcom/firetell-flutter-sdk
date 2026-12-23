@@ -98,6 +98,18 @@ void main() {
     });
   });
 
+  test('uses the ICE servers held by the client', () async {
+    await withClient((client) async {
+      client.iceServers = [
+        {'urls': 'turn:client.example'},
+      ];
+      await client.makeOutboundCall(to: '1002');
+      expect(iceServersOf(webRtc), [
+        {'urls': 'turn:client.example'},
+      ]);
+    });
+  });
+
   test('an outbound call cannot be accepted', () async {
     await withCall((call, client) async {
       await expectLater(call.accept(), throwsStateError);

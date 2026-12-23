@@ -4,8 +4,7 @@ part of 'call_session.dart';
 /// then accepted or rejected.
 class IncomingCall extends CallSession {
   IncomingCall({
-    required super.iceServers,
-    super.iceServersProvider,
+    required super.iceServerManager,
     super.fallbackTokenProvider,
     super.options,
   }) : super._();

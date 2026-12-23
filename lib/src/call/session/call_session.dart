@@ -15,13 +15,11 @@ import '../../models/call_options.dart';
 import '../../models/ws_message.dart';
 import '../call_webrtc_service.dart';
 import '../call_websocket_service.dart';
+import '../ice_server_manager.dart';
 import '../ws_event.dart';
 
 part 'incoming_call.dart';
 part 'outbound_call.dart';
-
-/// Returns ICE servers with fresh TURN credentials.
-typedef IceServersProvider = Future<List<Map<String, dynamic>>> Function();
 
 /// One call in progress: its state, and the actions a user can take on it.
 ///
@@ -32,22 +30,26 @@ abstract class CallSession {
   /// An incoming call. Apps only need this to answer or reject a call from a
   /// push, before `FiretellClient` exists.
   ///
-  /// [iceServersProvider] is asked for fresh servers before media is opened;
-  /// [iceServers] is used if it fails. [fallbackTokenProvider] returns the
-  /// agent JWT, used to reconnect once the `call_token` has expired.
+  /// [iceServers] usually come from `IceServerCache`. [fallbackTokenProvider]
+  /// returns the agent JWT, used to reconnect once the `call_token` has
+  /// expired.
   factory CallSession({
     required List<Map<String, dynamic>> iceServers,
-    IceServersProvider? iceServersProvider,
     String? Function()? fallbackTokenProvider,
-    CallOptions options,
-  }) = IncomingCall;
+    CallOptions options = const CallOptions(),
+  }) =>
+      IncomingCall(
+        iceServerManager: IceServerManager.fixed(iceServers),
+        fallbackTokenProvider: fallbackTokenProvider,
+        options: options,
+      );
 
   CallSession._({
-    required this.iceServers,
-    this.iceServersProvider,
+    required IceServerManager iceServerManager,
     this.fallbackTokenProvider,
     CallOptions options = const CallOptions(),
-  })  : to = options.to,
+  })  : _iceServerManager = iceServerManager,
+        to = options.to,
         from = options.from,
         fromName = options.fromName,
         fromAvatar = options.fromAvatar,
@@ -96,9 +98,7 @@ abstract class CallSession {
   /// The caller's SDP offer, needed to [accept] the call.
   RTCSessionDescription? remoteDescription;
 
-  /// ICE servers used for the peer connection.
-  List<Map<String, dynamic>> iceServers;
-  final IceServersProvider? iceServersProvider;
+  final IceServerManager _iceServerManager;
   final String? Function()? fallbackTokenProvider;
 
   /// Current call state.
@@ -428,16 +428,8 @@ abstract class CallSession {
   // ─── Helpers ───────────────────────────────────────────────────────
 
   Future<void> _openMedia() async {
-    try {
-      final List<Map<String, dynamic>>? servers =
-          await iceServersProvider?.call();
-      if (servers != null && servers.isNotEmpty) iceServers = servers;
-    } catch (e) {
-      developer.log(
-        'CallSession: failed to resolve ICE servers, using cached: $e',
-        name: 'FiretellSDK',
-      );
-    }
+    final List<Map<String, dynamic>> iceServers =
+        await _iceServerManager.ensureFresh();
     _closeMedia();
     await _webrtc.open(iceServers: iceServers, video: isVideo);
   }
