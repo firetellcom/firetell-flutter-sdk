@@ -2,13 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
 
-import 'package:http/http.dart' as http;
-
 import 'api/api_client.dart';
 import 'api/calls_api.dart';
 import 'api/conversations_api.dart';
 import 'call/call.dart';
-import 'call/ice_server_cache.dart';
+import 'call/ice_server_manager.dart';
 import 'constants/api_endpoints.dart';
 import 'constants/ice_servers.dart';
 import 'enums/enums.dart';
@@ -77,14 +75,16 @@ class FiretellClient {
   ///
   /// May contain short-lived TURN credentials; use [ensureIceServers] to get
   /// a list that is guaranteed fresh (the SDK does this before every call).
-  List<Map<String, dynamic>> iceServers = List.from(defaultIceServers);
+  List<Map<String, dynamic>> get iceServers => _iceServerManager.iceServers;
+  set iceServers(List<Map<String, dynamic>> servers) =>
+      _iceServerManager.iceServers = servers;
 
   /// Local time at which the current TURN credentials expire, or `null` if
   /// the ICE servers do not expire (no TURN configured).
   ///
   /// Computed as `now + ice_servers_ttl` using the device clock (the server's
   /// `ice_servers_expires_at` is ignored to avoid clock-skew issues).
-  DateTime? get iceServersExpiresAt => _iceServersExpiresAt;
+  DateTime? get iceServersExpiresAt => _iceServerManager.expiresAt;
 
   /// Whether the SSE stream is currently connected.
   bool get isConnected => _connected;
@@ -205,14 +205,13 @@ class FiretellClient {
   SseStreamClient? _sseClient;
   StreamSubscription<SseEvent>? _sseSub;
   StreamSubscription<SseConnectionState>? _sseStateSub;
-  DateTime? _iceServersExpiresAt;
-  Future<bool>? _iceRefreshFuture;
-  bool _metadataLoaded = false;
 
   late final ApiClient _apiClient =
       ApiClient(baseUrl: _baseUrl, readToken: () => _jwt);
   late final CallsApi _callsApi = CallsApi(_apiClient);
   late final ConversationsApi _conversationsApi = ConversationsApi(_apiClient);
+  late final IceServerManager _iceServerManager =
+      IceServerManager(apiClient: _apiClient, metadataReady: ready);
 
   // ─── Initialization ────────────────────────────────────────────────
 
@@ -235,8 +234,7 @@ class FiretellClient {
               .toList() ??
           [];
 
-      _applyIceServers(data);
-      _metadataLoaded = true;
+      _iceServerManager.apply(data);
 
       // Start SSE event stream
       _initEventStream();
@@ -265,27 +263,6 @@ class FiretellClient {
 
   // ─── ICE Servers / TURN Credentials ────────────────────────────────
 
-  /// Store ICE servers and compute their local expiry from the server-provided
-  /// TTL (TTL-based, so it is not affected by device clock skew).
-  void _applyIceServers(Map<String, dynamic> data) {
-    final rawIce = data['ice_servers'];
-    iceServers = rawIce is List && rawIce.isNotEmpty
-        ? rawIce.map((e) => Map<String, dynamic>.from(e as Map)).toList()
-        : List.from(defaultIceServers);
-
-    final rawTtl = data['ice_servers_ttl'];
-    final ttl = rawTtl is num ? rawTtl : num.tryParse('${rawTtl ?? ''}');
-    _iceServersExpiresAt = ttl != null && ttl > 0
-        ? DateTime.now().add(Duration(milliseconds: (ttl * 1000).round()))
-        : null;
-
-    // Cache for cold-start push-to-call flow
-    unawaited(
-      IceServerCache.save(iceServers, expiresAt: _iceServersExpiresAt)
-          .catchError((Object _) {}),
-    );
-  }
-
   /// Ensure ICE servers (TURN credentials) stay valid for at least
   /// [minValidity] (default 6h), refreshing from the server when needed.
   ///
@@ -295,25 +272,8 @@ class FiretellClient {
   /// awaiting) when an incoming call rings.
   Future<List<Map<String, dynamic>>> ensureIceServers({
     Duration minValidity = iceRefreshThreshold,
-  }) async {
-    // Workspace metadata (initial ICE servers) still loading: wait for it
-    // briefly instead of issuing a duplicate request.
-    if (!_metadataLoaded && !_readyCompleter.isCompleted) {
-      try {
-        await ready.timeout(iceRefreshTimeout);
-      } catch (_) {
-        // Fall through with whatever is cached.
-      }
-    }
-
-    final expiresAt = _iceServersExpiresAt;
-    if (expiresAt == null ||
-        expiresAt.difference(DateTime.now()) > minValidity) {
-      return iceServers;
-    }
-    await refreshIceServers();
-    return iceServers;
-  }
+  }) =>
+      _iceServerManager.ensureFresh(minValidity: minValidity);
 
   /// Fetch fresh ICE servers (TURN credentials) from
   /// `GET /api/v1/ice-servers`.
@@ -321,39 +281,7 @@ class FiretellClient {
   /// Concurrent calls share the same in-flight request. Times out after 3s.
   /// Never throws; returns `true` if the servers were refreshed, `false` on
   /// failure (cached servers are kept).
-  Future<bool> refreshIceServers() {
-    return _iceRefreshFuture ??= _fetchIceServers().whenComplete(() {
-      _iceRefreshFuture = null;
-    });
-  }
-
-  Future<bool> _fetchIceServers() async {
-    if (_jwt.isEmpty) return false;
-    final httpClient = http.Client();
-    try {
-      final uri = Uri.parse('$_baseUrl${ApiEndpoints.iceServers}');
-      final response = await httpClient.get(uri, headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $_jwt',
-      }).timeout(iceRefreshTimeout);
-
-      if (response.statusCode != 200) {
-        throw Exception('HTTP ${response.statusCode}: ${response.body}');
-      }
-
-      _applyIceServers(jsonDecode(response.body) as Map<String, dynamic>);
-      return true;
-    } catch (e) {
-      developer.log(
-        'FiretellClient: ICE servers refresh failed, using cached servers: $e',
-        name: 'FiretellSDK',
-      );
-      return false;
-    } finally {
-      // Closing the client also aborts the request on timeout.
-      httpClient.close();
-    }
-  }
+  Future<bool> refreshIceServers() => _iceServerManager.refresh();
 
   // ─── SSE Event Stream ──────────────────────────────────────────────
 
