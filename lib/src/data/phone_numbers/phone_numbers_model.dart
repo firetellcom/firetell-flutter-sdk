@@ -1,3 +1,13 @@
+/// Query for listing the agent's phone numbers.
+class ListPhoneNumbersQuery {
+  const ListPhoneNumbersQuery({this.page = 1, this.limit = 100});
+
+  final int page;
+  final int limit;
+
+  Map<String, String> toQueryParams() => {'page': '$page', 'limit': '$limit'};
+}
+
 /// Represents a phone number (DID) accessible by an agent or team.
 class PhoneNumber {
   const PhoneNumber({

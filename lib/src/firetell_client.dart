@@ -1,15 +1,20 @@
 import 'dart:async';
 import 'dart:developer' as developer;
 
-import 'api/calls_api.dart';
 import 'call/call.dart';
 import 'call/call_manager.dart';
 import 'call/ice_server_manager.dart';
 import 'constants/api_endpoints.dart';
 import 'constants/ice_servers.dart';
 import 'data/api_client.dart';
+import 'data/calls/calls_model.dart';
+import 'data/calls/calls_repository.dart';
+import 'data/calls/calls_repository_impl.dart';
 import 'data/conversations/conversations_repository.dart';
 import 'data/conversations/conversations_repository_impl.dart';
+import 'data/phone_numbers/phone_numbers_model.dart';
+import 'data/phone_numbers/phone_numbers_repository.dart';
+import 'data/phone_numbers/phone_numbers_repository_impl.dart';
 import 'models/models.dart';
 import 'push/push_token_service.dart';
 import 'realtime/realtime_events.dart';
@@ -166,13 +171,16 @@ class FiretellClient {
 
   late final ApiClient _apiClient =
       ApiClient(baseUrl: _baseUrl, readToken: () => _jwt);
-  late final CallsApi _callsApi = CallsApi(_apiClient);
+  late final CallsRepository _callsRepository =
+      CallsRepositoryImpl(apiClient: _apiClient);
+  late final PhoneNumbersRepository _phoneNumbersRepository =
+      PhoneNumbersRepositoryImpl(apiClient: _apiClient);
   late final ConversationsRepository _conversationsRepository =
       ConversationsRepositoryImpl(apiClient: _apiClient);
   late final IceServerManager _iceServerManager =
       IceServerManager(apiClient: _apiClient, metadataReady: ready);
   late final CallManager _callManager = CallManager(
-    callsApi: _callsApi,
+    callsRepository: _callsRepository,
     iceServerManager: _iceServerManager,
     agentToken: _jwt,
     defaultWebSocketUrl:
@@ -278,7 +286,9 @@ class FiretellClient {
     String? from,
     bool isVideo = false,
   }) =>
-      _callsApi.makeCall(to, from: from, isVideo: isVideo);
+      _callsRepository.makeCall(
+        MakeCallPayload(to: to, from: from, isVideo: isVideo),
+      );
 
   /// Fetch phone numbers (DIDs) accessible by the authenticated agent/team.
   ///
@@ -300,7 +310,9 @@ class FiretellClient {
     int page = 1,
     int limit = 100,
   }) =>
-      _callsApi.getPhoneNumbers(page: page, limit: limit);
+      _phoneNumbersRepository.getPhoneNumbers(
+        ListPhoneNumbersQuery(page: page, limit: limit),
+      );
 
   // ─── Call Center SMS Conversations ─────────────────────────────────
 

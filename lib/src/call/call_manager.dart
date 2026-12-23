@@ -3,23 +3,23 @@ import 'dart:developer' as developer;
 
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
-import '../api/calls_api.dart';
+import '../data/calls/calls_model.dart';
+import '../data/calls/calls_repository.dart';
 import '../models/call_options.dart';
 import '../models/call_ring_params.dart';
-import '../models/make_call_response.dart';
 import 'call.dart';
 import 'ice_server_manager.dart';
 
 /// Creates calls in both directions and tracks the ones in progress.
 class CallManager {
   CallManager({
-    required this.callsApi,
+    required this.callsRepository,
     required this.iceServerManager,
     required this.agentToken,
     required this.defaultWebSocketUrl,
   });
 
-  final CallsApi callsApi;
+  final CallsRepository callsRepository;
   final IceServerManager iceServerManager;
 
   /// Agent JWT, used to reconnect a call whose `call_token` has expired.
@@ -44,8 +44,9 @@ class CallManager {
       // Setup WebRTC and gather Full ICE SDP
       final RTCSessionDescription offer = await call.prepareOffer();
 
-      final MakeCallResponse response =
-          await callsApi.makeCall(to, from: from, isVideo: isVideo);
+      final MakeCallResponse response = await callsRepository.makeCall(
+        MakeCallPayload(to: to, from: from, isVideo: isVideo),
+      );
       call.callId = response.callId;
       activeCalls[response.callId] = call;
 
@@ -111,7 +112,10 @@ class CallManager {
     if (call != null) {
       await call.transfer(target, reason: reason);
     } else {
-      await callsApi.transfer(callId, target, reason: reason);
+      await callsRepository.transfer(
+        callId,
+        TransferCallPayload(target: target, reason: reason),
+      );
     }
   }
 

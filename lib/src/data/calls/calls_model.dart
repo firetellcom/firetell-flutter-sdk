@@ -1,3 +1,41 @@
+/// Payload for creating an outbound call.
+class MakeCallPayload {
+  const MakeCallPayload({
+    required this.to,
+    this.from,
+    this.isVideo = false,
+  });
+
+  /// Number or extension to call.
+  final String to;
+
+  /// Caller ID shown to the other party.
+  final String? from;
+
+  final bool isVideo;
+
+  Map<String, dynamic> toJson() => {
+        'to': to,
+        if (from != null) 'from': from,
+        'type': isVideo ? 'video' : 'audio',
+      };
+}
+
+/// Payload for handing a call over to someone else.
+class TransferCallPayload {
+  const TransferCallPayload({required this.target, this.reason});
+
+  /// Extension, agent username, team ID or SIP account ID.
+  final String target;
+
+  final String? reason;
+
+  Map<String, dynamic> toJson() => {
+        'target': target,
+        if (reason != null) 'reason': reason,
+      };
+}
+
 /// Response from `POST /api/v1/call-center/calls` (REST make-call endpoint).
 class MakeCallResponse {
   const MakeCallResponse({

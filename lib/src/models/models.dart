@@ -1,8 +1,9 @@
 export 'session.dart';
 export 'call_options.dart';
 export 'call_ring_params.dart';
-export 'make_call_response.dart';
+export '../data/calls/calls_model.dart' show MakeCallResponse;
 export 'jwt_payload.dart';
 export 'ws_message.dart';
-export 'phone_number.dart';
+export '../data/phone_numbers/phone_numbers_model.dart'
+    show PhoneNumber, PhoneNumbersResponse;
 export '../data/conversations/conversations_model.dart';
