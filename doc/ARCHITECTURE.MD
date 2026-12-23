@@ -8,10 +8,12 @@ firetell_flutter_sdk/
 │   ├── firetell_flutter_sdk.dart          # Public API barrel export
 │   └── src/
 │       ├── firetell_client.dart            # Public entry point: session + delegation
-│       ├── api/
+│       ├── data/                           # One folder per server feature
 │       │   ├── api_client.dart             # Authorized JSON requests, error handling
-│       │   ├── calls_api.dart              # Make call, transfer, phone numbers
-│       │   └── conversations_api.dart      # SMS conversations
+│       │   ├── calls/                      # Each folder holds:
+│       │   ├── phone_numbers/              #   *_model.dart            request/response data
+│       │   └── conversations/              #   *_repository.dart       abstract contract
+│       │                                   #   *_repository_impl.dart  REST implementation
 │       ├── call/
 │       │   ├── call.dart                   # Call state and user actions
 │       │   ├── call_signaling.dart         # Per-call WebSocket: auth, ping, reconnect
@@ -33,7 +35,6 @@ firetell_flutter_sdk/
 │       │   ├── session.dart                # Auth session
 │       │   ├── call_options.dart           # Call configuration
 │       │   ├── call_ring_params.dart       # Incoming call + push payload
-│       │   ├── make_call_response.dart     # REST call creation response
 │       │   ├── jwt_payload.dart            # Decoded JWT
 │       │   └── ws_message.dart             # WebSocket message envelope
 │       ├── push/
