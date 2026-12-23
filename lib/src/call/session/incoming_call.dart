@@ -22,7 +22,10 @@ class IncomingCall extends CallSession {
     try {
       // 1. Microphone and peer connection
       isVideo = isVideo || _offersVideo(offer);
-      await _openMedia();
+      final List<Map<String, dynamic>> iceServers =
+          await _iceServerManager.ensureFresh();
+      _closeMedia();
+      await _webrtc.open(iceServers: iceServers, video: isVideo);
 
       // 2. Local SDP answer to the caller's offer
       await _webrtc.setRemoteDescription(offer);

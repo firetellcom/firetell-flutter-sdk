@@ -24,7 +24,11 @@ class OutboundCall extends CallSession {
 
     try {
       // 1. Microphone and peer connection
-      await _openMedia().timeout(stepTimeout);
+      final List<Map<String, dynamic>> iceServers =
+          await _iceServerManager.ensureFresh();
+      await _webrtc
+          .open(iceServers: iceServers, video: isVideo)
+          .timeout(stepTimeout);
 
       // 2. Local SDP offer, with its ICE candidates
       final RTCSessionDescription offer =
@@ -38,10 +42,9 @@ class OutboundCall extends CallSession {
       callId = createdCall.callId;
 
       // 4. Open the call WebSocket
-      await connectSignaling(
-        wsUrl: createdCall.wsUrl,
-        callToken: createdCall.callToken,
-      ).timeout(stepTimeout);
+      await _webSocket
+          .connect(wsUrl: createdCall.wsUrl, callToken: createdCall.callToken)
+          .timeout(stepTimeout);
 
       // 5. Send the offer: the callee's phone starts ringing
       _webSocket.send(WsEvents.callOffer, {'sdp': offer.sdp});
@@ -54,10 +57,6 @@ class OutboundCall extends CallSession {
   /// Drops a call that failed before the callee was rung, so no hangup is
   /// sent. Once it rings, use [hangup].
   Future<void> cancelOutboundCall() => destroy(sendHangup: false);
-
-  @override
-  Future<void> accept() async =>
-      throw StateError('An outbound call cannot be accepted');
 
   // ─── Server events ─────────────────────────────────────────────────
 
@@ -117,8 +116,6 @@ class OutboundCall extends CallSession {
   bool get _canBeActive => _hasRemoteAnswered && _isMediaConnected;
 
   @override
-  void _onMediaConnected() => _activateIfReady();
-
   void _activateIfReady() {
     if (_canBeActive && _callState == CallState.answered) {
       _changeState(CallState.active);

@@ -134,7 +134,7 @@ abstract class CallSession {
   late final CallWebrtcService _webrtc = CallWebrtcService(
     onConnected: () {
       _isMediaConnected = true;
-      _onMediaConnected();
+      _activateIfReady();
     },
     onFailed: () => _fail('Media connection failed'),
   );
@@ -205,7 +205,8 @@ abstract class CallSession {
       _webSocket.send(event, data);
 
   /// Answers an incoming call. Throws a [StateError] on an outbound one.
-  Future<void> accept();
+  Future<void> accept() async =>
+      throw StateError('Only an incoming call can be accepted');
 
   // ─── Ending ────────────────────────────────────────────────────────
 
@@ -443,20 +444,13 @@ abstract class CallSession {
     Map<String, dynamic>? data,
   );
 
-  /// Audio can flow in both directions.
-  void _onMediaConnected() {}
+  /// Runs when media connects. Only an outbound call waits for it.
+  void _activateIfReady() {}
 
   /// Whether the server's `call.state` may already make the call active.
   bool get _canBeActive => true;
 
   // ─── Helpers ───────────────────────────────────────────────────────
-
-  Future<void> _openMedia() async {
-    final List<Map<String, dynamic>> iceServers =
-        await _iceServerManager.ensureFresh();
-    _closeMedia();
-    await _webrtc.open(iceServers: iceServers, video: isVideo);
-  }
 
   void _closeMedia() {
     isMuted = false;
