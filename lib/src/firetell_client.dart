@@ -4,16 +4,16 @@ import 'dart:developer' as developer;
 
 import 'package:http/http.dart' as http;
 
-import 'call.dart';
+import 'call/call.dart';
+import 'call/ice_server_cache.dart';
 import 'constants/api_endpoints.dart';
 import 'constants/ice_servers.dart';
 import 'enums/enums.dart';
 import 'models/models.dart';
 import 'push/push_token_service.dart';
+import 'realtime/sse_stream_client.dart';
 import 'utils/device_id.dart';
 import 'utils/jwt_decoder.dart';
-import 'utils/ice_server_cache.dart';
-import 'utils/sse_stream_client.dart';
 
 /// SDK version.
 const sdkVersion = '1.1.2';

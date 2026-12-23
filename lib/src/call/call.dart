@@ -6,14 +6,14 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
-import 'constants/api_endpoints.dart';
-import 'constants/ice_servers.dart';
-import 'constants/signaling.dart';
-import 'enums/call_state.dart';
-import 'enums/signaling_status.dart';
-import 'models/call_options.dart';
-import 'models/ws_message.dart';
-import 'utils/jwt_decoder.dart';
+import '../constants/api_endpoints.dart';
+import '../constants/ice_servers.dart';
+import '../constants/signaling.dart';
+import '../enums/call_state.dart';
+import '../enums/signaling_status.dart';
+import '../models/call_options.dart';
+import '../models/ws_message.dart';
+import '../utils/jwt_decoder.dart';
 
 /// Resolves the ICE servers to use right before a peer connection is created
 /// (e.g. `FiretellClient.ensureIceServers`, which refreshes expiring TURN

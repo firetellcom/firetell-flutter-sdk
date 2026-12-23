@@ -6,14 +6,14 @@
 library;
 
 export 'src/firetell_client.dart';
-export 'src/call.dart';
+export 'src/call/call.dart';
 export 'src/enums/enums.dart';
 export 'src/models/models.dart';
 export 'src/push/push.dart';
 export 'src/constants/api_endpoints.dart';
 export 'src/utils/call_id_mapper.dart';
 export 'src/utils/device_id.dart';
-export 'src/utils/ice_server_cache.dart';
+export 'src/call/ice_server_cache.dart';
 export 'src/utils/jwt_decoder.dart';
-export 'src/utils/sse_stream_client.dart' show SseConnectionState;
+export 'src/realtime/sse_stream_client.dart' show SseConnectionState;
 export 'package:flutter_webrtc/flutter_webrtc.dart';

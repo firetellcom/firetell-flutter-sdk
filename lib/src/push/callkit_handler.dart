@@ -8,7 +8,7 @@ import 'package:flutter_callkit_incoming/entities/android_params.dart';
 import 'package:flutter_callkit_incoming/entities/notification_params.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 
-import '../call.dart';
+import '../call/call.dart';
 import '../firetell_client.dart';
 import '../models/call_ring_params.dart';
 import '../utils/call_id_mapper.dart';
