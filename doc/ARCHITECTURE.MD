@@ -7,8 +7,21 @@ firetell_flutter_sdk/
 ├── lib/
 │   ├── firetell_flutter_sdk.dart          # Public API barrel export
 │   └── src/
-│       ├── firetell_client.dart            # Main client (REST + SSE + call mgmt)
-│       ├── call.dart                       # Per-call WebRTC + WS signaling
+│       ├── firetell_client.dart            # Public entry point: session + delegation
+│       ├── api/
+│       │   ├── api_client.dart             # Authorized JSON requests, error handling
+│       │   ├── calls_api.dart              # Make call, transfer, phone numbers
+│       │   └── conversations_api.dart      # SMS conversations
+│       ├── call/
+│       │   ├── call.dart                   # Call state and user actions
+│       │   ├── call_signaling.dart         # Per-call WebSocket: auth, ping, reconnect
+│       │   ├── call_media.dart             # WebRTC: microphone, SDP, Full ICE
+│       │   ├── call_manager.dart           # Active calls, outbound and incoming
+│       │   ├── ice_server_manager.dart     # TURN credentials refresh
+│       │   └── ice_server_cache.dart       # Local ICE server cache
+│       ├── realtime/
+│       │   ├── realtime_events.dart        # Server events → typed streams
+│       │   └── sse_stream_client.dart      # SSE via HTTP with reconnect
 │       ├── constants/
 │       │   ├── api_endpoints.dart          # REST API endpoints
 │       │   └── ice_servers.dart            # Default STUN/TURN servers
@@ -28,9 +41,8 @@ firetell_flutter_sdk/
 │       │   └── callkit_handler.dart        # flutter_callkit_incoming bridge
 │       └── utils/
 │           ├── jwt_decoder.dart            # JWT base64 decode
-│           ├── sse_stream_client.dart       # SSE via HTTP with reconnect
-│           ├── device_id.dart              # Native device ID helper
-│           └── ice_server_cache.dart        # Local ICE server cache
+│           ├── call_id_mapper.dart         # Server call ID ↔ CallKit UUID
+│           └── device_id.dart              # Native device ID helper
 ```
 
 ## Component Architecture
