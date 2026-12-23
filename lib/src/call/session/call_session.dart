@@ -102,10 +102,10 @@ abstract class CallSession {
   final String? Function()? fallbackTokenProvider;
 
   /// Current call state.
-  CallState get callState => _state;
+  CallState get callState => _callState;
 
   /// Whether the call is currently on hold.
-  bool get isHold => _state == CallState.onHold;
+  bool get isHold => _callState == CallState.onHold;
 
   /// Whether the signaling WebSocket is currently reconnecting.
   bool get isReconnecting => _webSocket.isReconnecting;
@@ -116,7 +116,7 @@ abstract class CallSession {
   /// Remote media stream (other party's audio / video).
   MediaStream? get remoteStream => _webrtc.remoteStream;
 
-  CallState _state = CallState.none;
+  CallState _callState = CallState.none;
   bool _isDestroyed = false;
   bool _isMediaConnected = false;
 
@@ -132,8 +132,8 @@ abstract class CallSession {
     readFallbackToken: () => fallbackTokenProvider?.call(),
     canReconnect: () =>
         callId != null &&
-        _state != CallState.ended &&
-        _state != CallState.error,
+        _callState != CallState.ended &&
+        _callState != CallState.error,
     onMessage: _handleMessage,
     onConnectionError: () => _emit(CallState.error, reason: 'WebSocket error'),
     onClosed: () {
@@ -262,7 +262,7 @@ abstract class CallSession {
     active = false;
     _webSocket.close();
     _closeMedia();
-    if (_state != CallState.ended && _state != CallState.error) {
+    if (_callState != CallState.ended && _callState != CallState.error) {
       _changeState(CallState.ended, reason: 'Local Hangup');
     }
 
@@ -374,14 +374,15 @@ abstract class CallSession {
         _changeState(CallState.active, data: data);
       case WsEvents.callState:
         final Object? serverState = data?['state'];
-        final CallState state =
-            serverState == null ? _state : CallState.fromServer('$serverState');
+        final CallState state = serverState == null
+            ? _callState
+            : CallState.fromServer('$serverState');
         final bool isTooEarly = state == CallState.active && !_canBeActive;
         _changeState(isTooEarly ? CallState.answered : state, data: data);
       case WsEvents.callCamera:
         // The other party turned their camera on or off
         final bool enabled = data?['enabled'] != false;
-        _emit(_state, data: {'event': 'camera', 'enabled': enabled});
+        _emit(_callState, data: {'event': 'camera', 'enabled': enabled});
       case WsEvents.callEnded ||
             WsEvents.callRejected ||
             WsEvents.callCanceled ||
@@ -446,7 +447,7 @@ abstract class CallSession {
   }
 
   void _end(String reason, {Map<String, dynamic>? data}) {
-    if (_state != CallState.ended) {
+    if (_callState != CallState.ended) {
       _changeState(CallState.ended, reason: reason, data: data);
     }
     destroy(sendHangup: false);
@@ -463,7 +464,7 @@ abstract class CallSession {
     String? reason,
     Map<String, dynamic>? data,
   }) {
-    _state = state;
+    _callState = state;
     _emit(state, reason: reason, data: data);
   }
 

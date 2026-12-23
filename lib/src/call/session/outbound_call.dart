@@ -21,7 +21,7 @@ class OutboundCall extends CallSession {
   Future<void> start(MakeCallPayload payload) async {
     final Duration stepTimeout = SignalingConfig.outboundStepTimeout;
     active = true;
-    _state = CallState.initiated;
+    _callState = CallState.initiated;
 
     try {
       // 1. Microphone and peer connection
@@ -119,7 +119,7 @@ class OutboundCall extends CallSession {
   void _onMediaConnected() => _activateIfReady();
 
   void _activateIfReady() {
-    if (_canBeActive && _state == CallState.answered) {
+    if (_canBeActive && _callState == CallState.answered) {
       _changeState(CallState.active);
     }
   }

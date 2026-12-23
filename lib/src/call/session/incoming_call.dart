@@ -27,9 +27,9 @@ class IncomingCall extends CallSession {
       // 3. Send the answer: both sides can talk
       _webSocket.send(WsEvents.callAnswer, {'sdp': answer.sdp});
       active = true;
-      _state = CallState.answered;
+      _callState = CallState.answered;
     } catch (_) {
-      _state = CallState.error;
+      _callState = CallState.error;
       destroy(sendHangup: false);
       rethrow;
     }
@@ -56,7 +56,7 @@ class IncomingCall extends CallSession {
   ) async {
     if (description != null) unawaited(_applyRemoteDescription(description));
     active = true;
-    _state = CallState.active;
+    _callState = CallState.active;
     _emit(CallState.answered, data: data);
   }
 
