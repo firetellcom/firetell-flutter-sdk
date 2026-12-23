@@ -1,14 +1,15 @@
 import 'dart:async';
 import 'dart:developer' as developer;
 
-import 'api/api_client.dart';
 import 'api/calls_api.dart';
-import 'api/conversations_api.dart';
 import 'call/call.dart';
 import 'call/call_manager.dart';
 import 'call/ice_server_manager.dart';
 import 'constants/api_endpoints.dart';
 import 'constants/ice_servers.dart';
+import 'data/api_client.dart';
+import 'data/conversations/conversations_repository.dart';
+import 'data/conversations/conversations_repository_impl.dart';
 import 'models/models.dart';
 import 'push/push_token_service.dart';
 import 'realtime/realtime_events.dart';
@@ -166,7 +167,8 @@ class FiretellClient {
   late final ApiClient _apiClient =
       ApiClient(baseUrl: _baseUrl, readToken: () => _jwt);
   late final CallsApi _callsApi = CallsApi(_apiClient);
-  late final ConversationsApi _conversationsApi = ConversationsApi(_apiClient);
+  late final ConversationsRepository _conversationsRepository =
+      ConversationsRepositoryImpl(apiClient: _apiClient);
   late final IceServerManager _iceServerManager =
       IceServerManager(apiClient: _apiClient, metadataReady: ready);
   late final CallManager _callManager = CallManager(
@@ -308,13 +310,13 @@ class FiretellClient {
   Future<ConversationsResponse> getConversations([
     ListConversationsQuery? query,
   ]) =>
-      _conversationsApi.getConversations(query);
+      _conversationsRepository.getConversations(query);
 
   /// Get details of a single conversation thread.
   ///
   /// Calls `GET /api/v1/call-center/conversations/:id` using the agent's JWT.
   Future<Conversation> getConversation(String conversationId) =>
-      _conversationsApi.getConversation(conversationId);
+      _conversationsRepository.getConversation(conversationId);
 
   /// Start a new conversation thread or send initial outbound SMS to a client.
   ///
@@ -322,7 +324,7 @@ class FiretellClient {
   Future<StartConversationResponse> startConversation(
     StartConversationPayload payload,
   ) =>
-      _conversationsApi.startConversation(payload);
+      _conversationsRepository.startConversation(payload);
 
   /// Update conversation thread metadata (assign agent, assign team, status open/closed).
   ///
@@ -331,7 +333,7 @@ class FiretellClient {
     String conversationId,
     UpdateConversationPayload payload,
   ) =>
-      _conversationsApi.updateConversation(conversationId, payload);
+      _conversationsRepository.updateConversation(conversationId, payload);
 
   /// Mark conversation messages as read by agent.
   ///
@@ -339,7 +341,7 @@ class FiretellClient {
   Future<MarkAsReadResponse> markConversationAsRead(
     String conversationId,
   ) =>
-      _conversationsApi.markAsRead(conversationId);
+      _conversationsRepository.markAsRead(conversationId);
 
   /// Get message history for a conversation thread in chronological order.
   ///
@@ -348,7 +350,7 @@ class FiretellClient {
     String conversationId, [
     ListMessagesQuery? query,
   ]) =>
-      _conversationsApi.getMessages(conversationId, query);
+      _conversationsRepository.getMessages(conversationId, query);
 
   /// Send SMS/MMS message to client in an existing conversation thread.
   ///
@@ -357,7 +359,7 @@ class FiretellClient {
     String conversationId,
     SendConversationMessagePayload payload,
   ) =>
-      _conversationsApi.sendMessage(conversationId, payload);
+      _conversationsRepository.sendMessage(conversationId, payload);
 
   // ─── Call Session Management ───────────────────────────────────────
 

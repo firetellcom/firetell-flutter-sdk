@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'dart:developer' as developer;
 
 import '../call/call.dart';
+import '../data/conversations/conversations_model.dart';
 import '../models/call_ring_params.dart';
-import '../models/conversation.dart';
 import 'sse_stream_client.dart';
 
 /// Turns server events (SSE and push) into typed streams.

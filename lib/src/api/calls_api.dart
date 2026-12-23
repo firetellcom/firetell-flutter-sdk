@@ -1,7 +1,7 @@
 import '../constants/api_endpoints.dart';
 import '../models/make_call_response.dart';
 import '../models/phone_number.dart';
-import 'api_client.dart';
+import '../data/api_client.dart';
 
 /// REST endpoints for calls and caller IDs.
 class CallsApi {

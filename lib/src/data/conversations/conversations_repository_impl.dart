@@ -1,32 +1,35 @@
-import '../constants/api_endpoints.dart';
-import '../models/conversation.dart';
-import 'api_client.dart';
+import '../../constants/api_endpoints.dart';
+import '../api_client.dart';
+import 'conversations_model.dart';
+import 'conversations_repository.dart';
 
-/// REST endpoints for Call Center SMS conversations.
-class ConversationsApi {
-  ConversationsApi(this._apiClient);
+class ConversationsRepositoryImpl implements ConversationsRepository {
+  ConversationsRepositoryImpl({required this.apiClient});
 
-  final ApiClient _apiClient;
+  final ApiClient apiClient;
 
+  @override
   Future<ConversationsResponse> getConversations([
     ListConversationsQuery? query,
   ]) async =>
       ConversationsResponse.fromJson(
-        await _apiClient.get(
+        await apiClient.get(
           ApiEndpoints.conversations,
           queryParameters: query?.toQueryParams(),
           errorMessage: 'Failed to fetch conversations',
         ),
       );
 
+  @override
   Future<Conversation> getConversation(String conversationId) async =>
       Conversation.fromJson(
-        await _apiClient.get(
+        await apiClient.get(
           ApiEndpoints.conversationDetails(conversationId),
           errorMessage: 'Failed to fetch conversation',
         ),
       );
 
+  @override
   Future<StartConversationResponse> startConversation(
     StartConversationPayload payload,
   ) async {
@@ -34,7 +37,7 @@ class ConversationsApi {
       throw ArgumentError('clientNumber is required to start a conversation');
     }
     return StartConversationResponse.fromJson(
-      await _apiClient.post(
+      await apiClient.post(
         ApiEndpoints.conversations,
         body: payload.toJson(),
         errorMessage: 'Failed to start conversation',
@@ -42,44 +45,48 @@ class ConversationsApi {
     );
   }
 
+  @override
   Future<Conversation> updateConversation(
     String conversationId,
     UpdateConversationPayload payload,
   ) async =>
       Conversation.fromJson(
-        await _apiClient.patch(
+        await apiClient.patch(
           ApiEndpoints.conversationDetails(conversationId),
           body: payload.toJson(),
           errorMessage: 'Failed to update conversation',
         ),
       );
 
+  @override
   Future<MarkAsReadResponse> markAsRead(String conversationId) async =>
       MarkAsReadResponse.fromJson(
-        await _apiClient.patch(
+        await apiClient.patch(
           ApiEndpoints.conversationRead(conversationId),
           errorMessage: 'Failed to mark conversation as read',
         ),
       );
 
+  @override
   Future<ConversationMessagesResponse> getMessages(
     String conversationId, [
     ListMessagesQuery? query,
   ]) async =>
       ConversationMessagesResponse.fromJson(
-        await _apiClient.get(
+        await apiClient.get(
           ApiEndpoints.conversationMessages(conversationId),
           queryParameters: query?.toQueryParams(),
           errorMessage: 'Failed to fetch conversation messages',
         ),
       );
 
+  @override
   Future<ConversationMessage> sendMessage(
     String conversationId,
     SendConversationMessagePayload payload,
   ) async =>
       ConversationMessage.fromJson(
-        await _apiClient.post(
+        await apiClient.post(
           ApiEndpoints.conversationMessages(conversationId),
           body: payload.toJson(),
           errorMessage: 'Failed to send message',
