@@ -10,6 +10,7 @@ abstract final class WsEvents {
   static const String callOffer = 'call.offer';
   static const String callAnswer = 'call.answer';
   static const String callAnswered = 'call.answered';
+  static const String callSdp = 'call.sdp';
   static const String callState = 'call.state';
 
   // Ending a call

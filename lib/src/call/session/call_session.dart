@@ -368,24 +368,23 @@ abstract class CallSession {
 
   // ─── Server events ─────────────────────────────────────────────────
 
-  void _handleMessage(WsEventMessage message) {
-    final Map<String, dynamic>? data = message.data;
-    final RTCSessionDescription? description = message.sessionDescription;
-    if (description != null && message.event != WsEvents.callAnswered) {
-      _applyRemoteDescription(description);
-    }
-
-    switch (message.event) {
+  void _handleMessage(WsEventMessage serverMessage) {
+    final Map<String, dynamic>? data = serverMessage.data;
+    switch (serverMessage.event) {
       case WsEvents.callOffer:
-        _onOffer(description, data);
+        _onOffer(serverMessage);
+      case WsEvents.callSdp:
+        _onSdp(serverMessage);
       case WsEvents.callAnswered:
-        _onAnswered(description, data);
+        _onAnswered(serverMessage);
       case WsEvents.callHeld:
+        _applyRemoteDescription(serverMessage);
         _changeState(CallState.onHold, data: data);
       case WsEvents.callUnheld:
+        _applyRemoteDescription(serverMessage);
         _changeState(CallState.active, data: data);
       case WsEvents.callState:
-        _onServerState(CallState.fromServer('${data?['state']}'), data);
+        _onServerState(serverMessage);
       case WsEvents.callCamera:
         // The other party turned their camera on or off
         final bool enabled = data?['enabled'] != false;
@@ -394,7 +393,7 @@ abstract class CallSession {
             WsEvents.callRejected ||
             WsEvents.callCanceled ||
             WsEvents.callTransferred:
-        _end(data?['reason'] as String? ?? message.event, data: data);
+        _end(data?['reason'] as String? ?? serverMessage.event, data: data);
       case WsEvents.sessionError:
         developer.log('CallSession: session.error: $data', name: 'FiretellSDK');
         _fail(
@@ -404,10 +403,20 @@ abstract class CallSession {
     }
   }
 
-  /// Applies an SDP that is not the callee's answer.
-  Future<void> _applyRemoteDescription(
-    RTCSessionDescription description,
-  ) async {
+  /// The SDP of a message, if any: `{sdp: {type, sdp}}` or `{type, sdp}`.
+  /// Without a type it is an answer.
+  RTCSessionDescription? _readDescription(WsEventMessage serverMessage) {
+    final Object? sdp = serverMessage.data?['sdp'];
+    final Map<dynamic, dynamic>? source = sdp is Map ? sdp : serverMessage.data;
+    final Object? text = source?['sdp'];
+    if (text is! String) return null;
+    return RTCSessionDescription(text, source?['type'] as String? ?? 'answer');
+  }
+
+  /// Gives the SDP of a message, if any, to WebRTC.
+  Future<void> _applyRemoteDescription(WsEventMessage serverMessage) async {
+    final RTCSessionDescription? description = _readDescription(serverMessage);
+    if (description == null) return;
     try {
       await _webrtc.setRemoteDescription(description);
     } catch (e) {
@@ -416,7 +425,9 @@ abstract class CallSession {
   }
 
   /// `call.state`
-  void _onServerState(CallState state, Map<String, dynamic>? data) {
+  void _onServerState(WsEventMessage serverMessage) {
+    final Map<String, dynamic>? data = serverMessage.data;
+    final CallState state = CallState.fromServer('${data?['state']}');
     switch (state) {
       case CallState.none:
         return; // a state this SDK does not know
@@ -432,17 +443,14 @@ abstract class CallSession {
     }
   }
 
-  /// `call.offer`
-  void _onOffer(
-    RTCSessionDescription? description,
-    Map<String, dynamic>? data,
-  );
+  /// `call.offer`: only an incoming call reacts to it.
+  void _onOffer(WsEventMessage serverMessage) {}
+
+  /// `call.sdp`: only an outbound call reacts to it.
+  Future<void> _onSdp(WsEventMessage serverMessage) async {}
 
   /// `call.answered`
-  Future<void> _onAnswered(
-    RTCSessionDescription? description,
-    Map<String, dynamic>? data,
-  );
+  Future<void> _onAnswered(WsEventMessage serverMessage);
 
   /// Runs when media connects. Only an outbound call waits for it.
   void _activateIfReady() {}

@@ -76,24 +76,31 @@ void main() {
         webRtc.callsTo('streamDispose').isNotEmpty);
   }
 
-  test('every event that carries an SDP applies it', () async {
+  test('an SDP is applied before the answer, with it and after it', () async {
     await withCall((call, client) async {
-      server.send('call.state', data: {'state': 'RINGING', 'sdp': 'v=0 state'});
+      // Before the callee answers
+      server.send('call.state', data: {'state': 'RINGING'});
+      server.send('call.sdp', data: {'sdp': 'v=0 early'});
+      await waitFor(() => remoteDescriptions().length == 1);
+      // Once answered
+      server.send('call.answered', data: {'sdp': 'v=0 answer'});
       server.send('call.held', data: {
         'sdp': {'type': 'offer', 'sdp': 'v=0 held'},
       });
       await waitFor(() => call.isHold);
       server.send('call.unheld', data: {'sdp': 'v=0 unheld'});
-      await waitFor(() => !call.isHold);
-      server.send('call.sdp', data: {'sdp': 'v=0 early'});
       await waitFor(() => remoteDescriptions().length == 4);
-      expect(states(),
-          [CallState.ringing, CallState.onHold, CallState.active]);
+      expect(states(), [
+        CallState.ringing,
+        CallState.answered,
+        CallState.onHold,
+        CallState.active,
+      ]);
       expect(remoteDescriptions(), [
-        {'type': 'pranswer', 'sdp': 'v=0 state'},
-        {'type': 'offer', 'sdp': 'v=0 held'},
-        {'type': 'pranswer', 'sdp': 'v=0 unheld'},
         {'type': 'pranswer', 'sdp': 'v=0 early'},
+        {'type': 'answer', 'sdp': 'v=0 answer'},
+        {'type': 'offer', 'sdp': 'v=0 held'},
+        {'type': 'answer', 'sdp': 'v=0 unheld'},
       ]);
     });
   });
@@ -197,13 +204,16 @@ void main() {
       });
     });
 
-    test('an answer without SDP confirms the early media', () async {
+    test('a waiting sound that arrives after the answer is ignored', () async {
       await withCall((call, client) async {
-        server.send('call.sdp', data: {'sdp': 'v=0 early'});
-        server.send('call.answered');
+        server.send('call.answered', data: {'sdp': 'v=0 answer'});
+        server.send('call.sdp', data: {'sdp': 'v=0 late'});
+        server.send('call.held', data: {'sdp': 'v=0 held'});
         await waitFor(() => remoteDescriptions().length == 2);
-        expect(remoteDescriptions().last,
-            {'type': 'answer', 'sdp': 'v=0 early'});
+        expect(remoteDescriptions(), [
+          {'type': 'answer', 'sdp': 'v=0 answer'},
+          {'type': 'answer', 'sdp': 'v=0 held'},
+        ]);
       });
     });
 

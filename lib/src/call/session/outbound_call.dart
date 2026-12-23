@@ -14,9 +14,6 @@ class OutboundCall extends CallSession {
 
   bool _hasRemoteAnswered = false;
 
-  /// The last SDP received before the callee answered.
-  RTCSessionDescription? _earlyDescription;
-
   /// Dials. Completes once the offer is sent, throws if any step fails.
   Future<void> start(MakeCallPayload payload) async {
     final Duration stepTimeout = SignalingConfig.outboundStepTimeout;
@@ -58,53 +55,40 @@ class OutboundCall extends CallSession {
 
   // ─── Server events ─────────────────────────────────────────────────
 
-  /// We are the one who offers.
+  /// `call.sdp`: while the callee's phone rings, the network sends its own
+  /// waiting sound. It is applied as provisional (`pranswer`), so the real
+  /// answer still works.
   @override
-  void _onOffer(
-    RTCSessionDescription? description,
-    Map<String, dynamic>? data,
-  ) {}
+  Future<void> _onSdp(WsEventMessage serverMessage) async {
+    if (_hasRemoteAnswered) return; // already talking, no more waiting sound
 
-  /// The callee picked up.
-  @override
-  Future<void> _onAnswered(
-    RTCSessionDescription? description,
-    Map<String, dynamic>? data,
-  ) async {
-    if (_hasRemoteAnswered) {
-      // Repeated answer
-      if (description != null) await _applyRemoteDescription(description);
-      return;
-    }
-
-    _hasRemoteAnswered = true;
-    _changeState(CallState.answered, data: data);
-
-    // Without its own SDP, the answer confirms the early media
-    final String? answer = description?.sdp ?? _earlyDescription?.sdp;
     try {
-      if (answer != null) {
-        await _webrtc
-            .setRemoteDescription(RTCSessionDescription(answer, 'answer'));
-      }
+      final RTCSessionDescription earlyMedia = RTCSessionDescription(
+          serverMessage.data?['sdp'] as String, 'pranswer');
+      await _webrtc.setRemoteDescription(earlyMedia);
+    } catch (e) {
+      developer.log('CallSession: early media refused: $e',
+          name: 'FiretellSDK');
+    }
+  }
+
+  /// `call.answered`: the callee picked up.
+  @override
+  Future<void> _onAnswered(WsEventMessage serverMessage) async {
+    if (_hasRemoteAnswered) return; // already handled
+
+    final RTCSessionDescription answer =
+        RTCSessionDescription(serverMessage.data?['sdp'] as String?, 'answer');
+    _hasRemoteAnswered = true;
+    _changeState(CallState.answered, data: serverMessage.data);
+
+    try {
+      await _webrtc.setRemoteDescription(answer);
       _activateIfReady();
     } catch (e) {
       developer.log('CallSession: answer refused: $e', name: 'FiretellSDK');
       _fail('Failed to apply the answer');
     }
-  }
-
-  /// Until the callee answers, an SDP is early media: it is applied as
-  /// provisional, or the real answer would be ignored later.
-  @override
-  Future<void> _applyRemoteDescription(RTCSessionDescription description) {
-    if (_hasRemoteAnswered || description.type == 'offer') {
-      return super._applyRemoteDescription(description);
-    }
-    final RTCSessionDescription earlyDescription =
-        RTCSessionDescription(description.sdp, 'pranswer');
-    _earlyDescription = earlyDescription;
-    return super._applyRemoteDescription(earlyDescription);
   }
 
   // ─── Becoming active ───────────────────────────────────────────────

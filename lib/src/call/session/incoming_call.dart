@@ -45,40 +45,24 @@ class IncomingCall extends CallSession {
 
   /// Only [accept] answers the call, whatever the server reports.
   @override
-  void _onServerState(CallState state, Map<String, dynamic>? data) {
+  void _onServerState(WsEventMessage serverMessage) {
+    final CallState state =
+        CallState.fromServer('${serverMessage.data?['state']}');
     final bool needsAnswer =
         state == CallState.active || state == CallState.onHold;
     if (needsAnswer && !_isAnswered) return;
-    super._onServerState(state, data);
+    super._onServerState(serverMessage);
   }
 
   /// The caller's offer arrived: the call rings, unless it is already answered
   /// and the offer only renegotiates it.
   @override
-  void _onOffer(
-    RTCSessionDescription? description,
-    Map<String, dynamic>? data,
-  ) {
-    remoteDescription = description ?? remoteDescription;
-    _updateCaller(data ?? const {}, description);
-    if (!_isAnswered) _changeState(CallState.ringing, data: data);
-  }
+  void _onOffer(WsEventMessage serverMessage) {
+    final Map<String, dynamic> data = serverMessage.data ?? const {};
+    final RTCSessionDescription? offer = _readDescription(serverMessage);
+    remoteDescription = offer ?? remoteDescription;
 
-  /// The server confirmed our answer.
-  @override
-  Future<void> _onAnswered(
-    RTCSessionDescription? description,
-    Map<String, dynamic>? data,
-  ) async {
-    if (description != null) unawaited(_applyRemoteDescription(description));
-    _callState = CallState.active;
-    _emit(CallState.answered, data: data);
-  }
-
-  void _updateCaller(
-    Map<String, dynamic> data,
-    RTCSessionDescription? offer,
-  ) {
+    // Who is calling
     final Object? caller = data['from'];
     final Object? number = caller is Map ? caller['number'] : caller;
     from = number?.toString() ?? from;
@@ -89,6 +73,20 @@ class IncomingCall extends CallSession {
     isVideo = data['is_video'] != null
         ? data['is_video'] == true
         : isVideo || (offer != null && _offersVideo(offer));
+
+    if (_isAnswered) {
+      _applyRemoteDescription(serverMessage);
+    } else {
+      _changeState(CallState.ringing, data: serverMessage.data);
+    }
+  }
+
+  /// The server confirmed our answer.
+  @override
+  Future<void> _onAnswered(WsEventMessage serverMessage) async {
+    unawaited(_applyRemoteDescription(serverMessage));
+    _callState = CallState.active;
+    _emit(CallState.answered, data: serverMessage.data);
   }
 
   bool _offersVideo(RTCSessionDescription offer) =>
