@@ -15,10 +15,14 @@ firetell_flutter_sdk/
 │       │   └── conversations/              #   *_repository.dart       abstract contract
 │       │                                   #   *_repository_impl.dart  REST implementation
 │       ├── call/
-│       │   ├── call.dart                   # Call state and user actions
-│       │   ├── call_signaling.dart         # Per-call WebSocket: auth, ping, reconnect
-│       │   ├── call_media.dart             # WebRTC: microphone, SDP, Full ICE
 │       │   ├── call_manager.dart           # Active calls, outbound and incoming
+│       │   ├── session/                    # One object per call
+│       │   │   ├── call.dart               # What both directions share: state, actions
+│       │   │   ├── outbound_call.dart      # Steps of placing a call
+│       │   │   └── incoming_call.dart      # Steps of answering a call
+│       │   ├── call_webrtc_service.dart    # WebRTC: microphone, SDP, Full ICE
+│       │   ├── call_websocket_service.dart # Per-call WebSocket: auth, ping, reconnect
+│       │   ├── ws_event.dart               # WebSocket event names
 │       │   ├── ice_server_manager.dart     # TURN credentials refresh
 │       │   └── ice_server_cache.dart       # Local ICE server cache
 │       ├── realtime/

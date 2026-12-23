@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
 
-import '../call/call.dart';
+import '../call/session/call.dart';
 import '../data/conversations/conversations_model.dart';
 import '../models/call_ring_params.dart';
 import 'sse_stream_client.dart';

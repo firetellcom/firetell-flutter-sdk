@@ -1,15 +1,12 @@
 import 'dart:async';
 import 'dart:developer' as developer;
 
-import 'package:flutter_webrtc/flutter_webrtc.dart';
-
-import '../constants/signaling.dart';
 import '../data/calls/calls_model.dart';
 import '../data/calls/calls_repository.dart';
 import '../models/call_options.dart';
 import '../models/call_ring_params.dart';
-import 'call.dart';
 import 'ice_server_manager.dart';
+import 'session/call.dart';
 
 /// Creates calls in both directions and tracks the ones in progress.
 class CallManager {
@@ -32,37 +29,24 @@ class CallManager {
   /// Calls in progress by `call_id`.
   final Map<String, Call> activeCalls = <String, Call>{};
 
+  /// The steps of dialing are in [OutboundCall.start].
   Future<Call> makeOutboundCall({
     required String to,
     String? from,
     bool isVideo = false,
   }) async {
-    final CallOptions callOptions =
-        CallOptions(to: to, from: from ?? '', isVideo: isVideo);
-    final Call call = _buildCallObject(callOptions);
-    final Duration stepTimeout = SignalingConfig.outboundStepTimeout;
-
-    try {
-      // 1. Microphone and SDP offer, with its ICE candidates
-      final RTCSessionDescription offer =
-          await call.prepareOffer().timeout(stepTimeout);
-
-      // 2. Create the call on the server
-      final MakeCallResponse response = await callsRepository
-          .makeCall(MakeCallPayload(to: to, from: from, isVideo: isVideo))
-          .timeout(stepTimeout);
-      _track(response.callId, call);
-
-      // 3. Join its signaling and send the offer: the callee starts ringing
-      await call
-          .connectSignaling(response.wsUrl, response.callToken)
-          .timeout(stepTimeout);
-      call.sendWsEvent('call.offer', {'sdp': offer.sdp});
-      return call;
-    } catch (_) {
-      unawaited(call.cancelOutboundCall());
-      rethrow;
-    }
+    final OutboundCall call = OutboundCall(
+      callsRepository: callsRepository,
+      iceServers: iceServerManager.iceServers,
+      iceServersProvider: iceServerManager.ensureFresh,
+      fallbackTokenProvider: () => agentToken,
+      options: CallOptions(to: to, from: from ?? '', isVideo: isVideo),
+    );
+    await call.start(
+      MakeCallPayload(to: to, from: from, isVideo: isVideo),
+      onCreated: () => _track(call),
+    );
+    return call;
   }
 
   /// The server announced an incoming call: get everything ready to answer.
@@ -106,8 +90,13 @@ class CallManager {
     required String callId,
     required CallOptions options,
   }) async {
-    final Call call = _buildCallObject(options);
-    _track(callId, call);
+    final IncomingCall call = IncomingCall(
+      iceServers: iceServerManager.iceServers,
+      iceServersProvider: iceServerManager.ensureFresh,
+      fallbackTokenProvider: () => agentToken,
+      options: options,
+    )..callId = callId;
+    _track(call);
     try {
       await call.connectSignaling(wsUrl, callToken);
       return call;
@@ -144,8 +133,8 @@ class CallManager {
   }
 
   /// Lists the call in [activeCalls] until it is over, whoever ends it.
-  void _track(String callId, Call call) {
-    call.callId = callId;
+  void _track(Call call) {
+    final String callId = call.callId!;
     activeCalls[callId] = call;
     call.onStateChange.listen(
       null,
@@ -155,12 +144,4 @@ class CallManager {
       },
     );
   }
-
-  /// Only builds the object; nothing is dialed or connected yet.
-  Call _buildCallObject(CallOptions options) => Call(
-        iceServers: iceServerManager.iceServers,
-        iceServersProvider: iceServerManager.ensureFresh,
-        fallbackTokenProvider: () => agentToken,
-        options: options,
-      );
 }

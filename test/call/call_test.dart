@@ -41,10 +41,10 @@ void main() {
     return waitFor(() => events.length > count);
   }
 
-  List<Object?> remoteDescriptions() => webRtc
-      .callsTo('setRemoteDescription')
-      .map((change) => change.arguments['description'])
-      .toList();
+  Future<void> answer() async {
+    await receive('call.offer', {'sdp': 'v=0 offer', 'type': 'offer'});
+    await call.accept();
+  }
 
   test('call.offer fills in the caller and rings', () async {
     await receive('call.offer', {
@@ -68,26 +68,6 @@ void main() {
     await receive('call.offer', {'from': '+1666', 'is_video': false});
     expect((call.from, call.fromName, call.isVideo), ('+1666', 'Alice', false));
     expect(call.remoteDescription, isNotNull);
-  });
-
-  test('every event that carries an SDP applies it', () async {
-    await call.prepareOffer();
-    await receive('call.held', {
-      'sdp': {'type': 'offer', 'sdp': 'v=0 held'},
-    });
-    expect((events.last.state, call.isHold), (CallState.onHold, true));
-    await receive('call.unheld', {'sdp': 'v=0 unheld'});
-    expect((events.last.state, call.isHold), (CallState.active, false));
-    server.send('call.sdp', data: {'sdp': 'v=0 early'});
-    await receive('call.state', {'state': 'RINGING', 'sdp': 'v=0 state'});
-    expect(events.last.state, CallState.ringing);
-    await waitFor(() => remoteDescriptions().length == 4);
-    expect(remoteDescriptions(), [
-      {'type': 'offer', 'sdp': 'v=0 held'},
-      {'type': 'pranswer', 'sdp': 'v=0 unheld'},
-      {'type': 'pranswer', 'sdp': 'v=0 early'},
-      {'type': 'pranswer', 'sdp': 'v=0 state'},
-    ]);
   });
 
   test('call.state maps every server state', () async {
@@ -129,7 +109,7 @@ void main() {
   }
 
   test('toggles report their new value', () async {
-    await call.prepareOffer();
+    await answer();
     final List<Object> changes = <Object>[];
     call.onMuteChange.listen((value) => changes.add(('mute', value)));
     call.onCameraChange.listen((value) => changes.add(('camera', value)));
@@ -160,7 +140,7 @@ void main() {
   });
 
   test('hangup tells the server and ends', () async {
-    await call.prepareOffer();
+    await answer();
     await call.hangup();
     await waitFor(() => server.events('call.hangup').length == 1);
     await waitFor(() => events.isNotEmpty);

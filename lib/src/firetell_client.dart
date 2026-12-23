@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:developer' as developer;
 
-import 'call/call.dart';
 import 'call/call_manager.dart';
+import 'call/session/call.dart';
 import 'call/ice_server_manager.dart';
 import 'constants/api_endpoints.dart';
 import 'constants/ice_servers.dart';

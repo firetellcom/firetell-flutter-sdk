@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ICE gathering stops as soon as a public address is found, after 2.5 seconds at
   most (was 6), so the callee rings sooner.
 - Audio calls start on the earpiece on Android.
+- `Call.prepareOffer()` is no longer public: `makeOutboundCall` does this step itself.
 
 ### Fixed
 

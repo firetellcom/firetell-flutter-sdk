@@ -5,28 +5,44 @@ import 'dart:developer' as developer;
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:http/http.dart' as http;
 
-import '../constants/api_endpoints.dart';
-import '../enums/call_state.dart';
-import '../enums/signaling_status.dart';
-import '../models/call_options.dart';
-import '../models/ws_message.dart';
-import 'call_media.dart';
-import 'call_signaling.dart';
+import '../../constants/api_endpoints.dart';
+import '../../constants/signaling.dart';
+import '../../data/calls/calls_model.dart';
+import '../../data/calls/calls_repository.dart';
+import '../../enums/call_state.dart';
+import '../../enums/signaling_status.dart';
+import '../../models/call_options.dart';
+import '../../models/ws_message.dart';
+import '../call_webrtc_service.dart';
+import '../call_websocket_service.dart';
+import '../ws_event.dart';
+
+part 'incoming_call.dart';
+part 'outbound_call.dart';
 
 /// Returns ICE servers with fresh TURN credentials.
 typedef IceServersProvider = Future<List<Map<String, dynamic>>> Function();
 
 /// One call in progress: its state, and the actions a user can take on it.
 ///
-/// Audio and video live in [CallMedia], the WebSocket in [CallSignaling];
-/// this class connects the two and reports to the app.
-class Call {
-  /// Created by `FiretellClient`, not by apps.
+/// [OutboundCall] and [IncomingCall] add the steps of each direction; this
+/// class owns what both share. Audio and video live in [CallWebrtcService],
+/// the WebSocket in [CallWebSocketService].
+abstract class Call {
+  /// An incoming call. Apps only need this to answer or reject a call from a
+  /// push, before `FiretellClient` exists.
   ///
   /// [iceServersProvider] is asked for fresh servers before media is opened;
   /// [iceServers] is used if it fails. [fallbackTokenProvider] returns the
   /// agent JWT, used to reconnect once the `call_token` has expired.
-  Call({
+  factory Call({
+    required List<Map<String, dynamic>> iceServers,
+    IceServersProvider? iceServersProvider,
+    String? Function()? fallbackTokenProvider,
+    CallOptions options,
+  }) = IncomingCall;
+
+  Call._({
     required this.iceServers,
     this.iceServersProvider,
     this.fallbackTokenProvider,
@@ -92,33 +108,26 @@ class Call {
   bool get isHold => _state == CallState.onHold;
 
   /// Whether the signaling WebSocket is currently reconnecting.
-  bool get isReconnecting => _signaling.isReconnecting;
+  bool get isReconnecting => _webSocket.isReconnecting;
 
   /// Local media stream (microphone / camera).
-  MediaStream? get localStream => _media.localStream;
+  MediaStream? get localStream => _webrtc.localStream;
 
   /// Remote media stream (other party's audio / video).
-  MediaStream? get remoteStream => _media.remoteStream;
+  MediaStream? get remoteStream => _webrtc.remoteStream;
 
   CallState _state = CallState.none;
   bool _isDestroyed = false;
-  bool _isOutbound = false;
-  bool _hasRemoteAnswered = false;
   bool _isMediaConnected = false;
 
-  /// Outbound only: the last SDP received before the callee answered.
-  RTCSessionDescription? _earlyDescription;
-
-  bool get _isAwaitingAnswer => _isOutbound && !_hasRemoteAnswered;
-
-  late final CallMedia _media = CallMedia(
+  late final CallWebrtcService _webrtc = CallWebrtcService(
     onConnected: () {
       _isMediaConnected = true;
-      _activateIfReady();
+      _onMediaConnected();
     },
     onFailed: () => _fail('Media connection failed'),
   );
-  late final CallSignaling _signaling = CallSignaling(
+  late final CallWebSocketService _webSocket = CallWebSocketService(
     readCallId: () => callId,
     readFallbackToken: () => fallbackTokenProvider?.call(),
     canReconnect: () =>
@@ -150,10 +159,10 @@ class Call {
       get onStateChange => _stateController.stream;
 
   /// Local media stream changes (null when released).
-  Stream<MediaStream?> get onLocalStream => _media.onLocalStream;
+  Stream<MediaStream?> get onLocalStream => _webrtc.onLocalStream;
 
   /// Remote media stream changes (null when released).
-  Stream<MediaStream?> get onRemoteStream => _media.onRemoteStream;
+  Stream<MediaStream?> get onRemoteStream => _webrtc.onRemoteStream;
 
   /// Microphone changes (true = muted).
   Stream<bool> get onMuteChange => _muteController.stream;
@@ -165,60 +174,33 @@ class Call {
   Stream<bool> get onSpeakerChange => _speakerController.stream;
 
   /// ICE connection state changes.
-  Stream<String> get onMediaState => _media.onIceState;
+  Stream<String> get onMediaState => _webrtc.onIceState;
 
   /// WebSocket reconnect status. After [SignalingStatus.failed] the call ends.
   Stream<({SignalingStatus status, int attempt, int? closeCode})>
-      get onSignaling => _signaling.onStatus;
+      get onSignaling => _webSocket.onStatus;
 
   // ─── Call setup ────────────────────────────────────────────────────
-
-  /// Opens the microphone and returns the full SDP offer of an outbound call.
-  Future<RTCSessionDescription> prepareOffer() async {
-    active = true;
-    _isOutbound = true;
-    _state = CallState.initiated;
-    await _openMedia();
-    return _media.createOffer();
-  }
 
   /// Connects this call's WebSocket and authenticates with [callToken].
   ///
   /// It is kept alive and reconnected automatically; see [onSignaling].
   Future<void> connectSignaling(String wsUrl, String callToken) =>
-      _signaling.connect(wsUrl, callToken);
+      _webSocket.connect(wsUrl, callToken);
 
   /// Sends an event over this call's WebSocket, or queues it (up to 50) while
   /// reconnecting.
   void sendWsEvent(String event, [Map<String, dynamic>? data]) =>
-      _signaling.send(event, data);
+      _webSocket.send(event, data);
 
-  /// Answers an incoming call.
-  Future<void> accept() async {
-    final RTCSessionDescription? offer = remoteDescription;
-    if (callId == null) throw StateError('callId is missing');
-    if (offer == null) throw StateError('remoteDescription is missing');
-
-    try {
-      isVideo = isVideo || _offersVideo(offer);
-      await _openMedia();
-      await _media.setRemoteDescription(offer);
-      final RTCSessionDescription answer = await _media.createAnswer();
-      _signaling.send('call.answer', {'sdp': answer.sdp});
-      active = true;
-      _state = CallState.answered;
-    } catch (_) {
-      _state = CallState.error;
-      destroy(sendHangup: false);
-      rethrow;
-    }
-  }
+  /// Answers an incoming call. Throws a [StateError] on an outbound one.
+  Future<void> accept();
 
   // ─── Ending ────────────────────────────────────────────────────────
 
   /// Rejects an incoming call over the WebSocket.
   Future<void> reject() async {
-    if (callId != null) _signaling.send('call.reject');
+    if (callId != null) _webSocket.send(WsEvents.callReject);
     destroy(sendHangup: false);
   }
 
@@ -246,11 +228,6 @@ class Call {
     destroy(sendHangup: false);
   }
 
-  /// Cancels an outbound call that failed before the callee was rung.
-  ///
-  /// Used by the SDK while dialing. Apps end a call with [hangup].
-  Future<void> cancelOutboundCall() => destroy(sendHangup: false);
-
   /// Hangs up.
   Future<void> hangup() async {
     if (active) destroy();
@@ -265,7 +242,7 @@ class Call {
     if (target.isEmpty) throw ArgumentError('Target is required');
     if (callId == null) return;
 
-    _signaling.send('call.transfer', {
+    _webSocket.send(WsEvents.callTransfer, {
       'target': target,
       if (reason != null) 'reason': reason,
     });
@@ -279,9 +256,11 @@ class Call {
     if (_isDestroyed) return;
     _isDestroyed = true;
 
-    if (sendHangup && active && callId != null) _signaling.send('call.hangup');
+    if (sendHangup && active && callId != null) {
+      _webSocket.send(WsEvents.callHangup);
+    }
     active = false;
-    _signaling.close();
+    _webSocket.close();
     _closeMedia();
     if (_state != CallState.ended && _state != CallState.error) {
       _changeState(CallState.ended, reason: 'Local Hangup');
@@ -291,8 +270,8 @@ class Call {
     _muteController.close();
     _cameraController.close();
     _speakerController.close();
-    _media.dispose();
-    _signaling.dispose();
+    _webrtc.dispose();
+    _webSocket.dispose();
   }
 
   // ─── In-call controls ──────────────────────────────────────────────
@@ -303,9 +282,9 @@ class Call {
 
   void _setMuted(bool muted) {
     _requireActive(muted ? 'mute' : 'unmute');
-    _media.setMicrophoneEnabled(!muted);
+    _webrtc.setMicrophoneEnabled(!muted);
     isMuted = muted;
-    _signaling.send('call.mute', {'muted': muted});
+    _webSocket.send(WsEvents.callMute, {'muted': muted});
     _muteController.add(muted);
   }
 
@@ -318,14 +297,14 @@ class Call {
 
   void _setCameraOff(bool off) {
     if (localStream == null) return;
-    _media.setCameraEnabled(!off);
+    _webrtc.setCameraEnabled(!off);
     isCameraOff = off;
-    _signaling.send('call.camera', {'muted': off});
+    _webSocket.send(WsEvents.callCamera, {'muted': off});
     _cameraController.add(off);
   }
 
   /// Switches between front and back camera.
-  Future<void> switchCamera() => _media.switchCamera();
+  Future<void> switchCamera() => _webrtc.switchCamera();
 
   /// Plays audio on the loudspeaker (true) or the earpiece (false).
   Future<void> setSpeakerphoneOn(bool enable) async {
@@ -340,12 +319,12 @@ class Call {
   void sendDTMF(String digit, {int duration = 250}) {
     _requireActive('send DTMF');
     if (callId == null) return;
-    _signaling.send('call.dtmf', {'digit': digit, 'duration': duration});
+    _webSocket.send(WsEvents.callDtmf, {'digit': digit, 'duration': duration});
   }
 
   /// Puts the call on hold.
   Future<void> onhold() => _renegotiate(
-        'call.hold',
+        WsEvents.callHold,
         TransceiverDirection.SendOnly,
         CallState.onHold,
       );
@@ -354,7 +333,7 @@ class Call {
   Future<void> unhold() async {
     if (!isHold) throw StateError('Call is not on hold');
     await _renegotiate(
-      'call.unhold',
+      WsEvents.callUnhold,
       TransceiverDirection.SendRecv,
       CallState.active,
     );
@@ -365,9 +344,9 @@ class Call {
     TransceiverDirection direction,
     CallState nextState,
   ) async {
-    if (callId == null || !_media.isOpen) return;
-    final RTCSessionDescription offer = await _media.renegotiate(direction);
-    _signaling.send(event, {'sdp': offer.sdp});
+    if (callId == null || !_webrtc.isOpen) return;
+    final RTCSessionDescription offer = await _webrtc.renegotiate(direction);
+    _webSocket.send(event, {'sdp': offer.sdp});
     _changeState(nextState);
   }
 
@@ -380,39 +359,35 @@ class Call {
   void _handleMessage(WsEventMessage message) {
     final Map<String, dynamic>? data = message.data;
     final RTCSessionDescription? description = message.sessionDescription;
-    if (description != null && message.event != 'call.answered') {
+    if (description != null && message.event != WsEvents.callAnswered) {
       _applyRemoteDescription(description);
     }
 
     switch (message.event) {
-      case 'call.offer':
-        remoteDescription = description ?? remoteDescription;
-        _updateCaller(data ?? const {}, description);
-        _changeState(CallState.ringing, data: data);
-      case 'call.answered':
-        _handleAnswered(description, data);
-      case 'call.held':
+      case WsEvents.callOffer:
+        _onOffer(description, data);
+      case WsEvents.callAnswered:
+        _onAnswered(description, data);
+      case WsEvents.callHeld:
         _changeState(CallState.onHold, data: data);
-      case 'call.unheld':
+      case WsEvents.callUnheld:
         _changeState(CallState.active, data: data);
-      case 'call.state':
+      case WsEvents.callState:
         final Object? serverState = data?['state'];
         final CallState state =
             serverState == null ? _state : CallState.fromServer('$serverState');
-        final bool isTooEarly = state == CallState.active &&
-            _isOutbound &&
-            !(_hasRemoteAnswered && _isMediaConnected);
+        final bool isTooEarly = state == CallState.active && !_canBeActive;
         _changeState(isTooEarly ? CallState.answered : state, data: data);
-      case 'call.camera':
+      case WsEvents.callCamera:
         // The other party turned their camera on or off
         final bool enabled = data?['enabled'] != false;
         _emit(_state, data: {'event': 'camera', 'enabled': enabled});
-      case 'call.ended' ||
-            'call.rejected' ||
-            'call.canceled' ||
-            'call.transferred':
+      case WsEvents.callEnded ||
+            WsEvents.callRejected ||
+            WsEvents.callCanceled ||
+            WsEvents.callTransferred:
         _end(data?['reason'] as String? ?? message.event, data: data);
-      case 'session.error':
+      case WsEvents.sessionError:
         developer.log('Call: session.error: $data', name: 'FiretellSDK');
         _fail(
           data?['message'] as String? ?? 'Session error',
@@ -421,77 +396,34 @@ class Call {
     }
   }
 
-  Future<void> _applyRemoteDescription(RTCSessionDescription received) async {
-    RTCSessionDescription description = received;
-    if (_isAwaitingAnswer && received.type != 'offer') {
-      // Early media: provisional, or the real answer would be ignored later
-      description = RTCSessionDescription(received.sdp, 'pranswer');
-      _earlyDescription = description;
-    }
+  /// Applies an SDP that is not the callee's answer.
+  Future<void> _applyRemoteDescription(
+    RTCSessionDescription description,
+  ) async {
     try {
-      await _media.setRemoteDescription(description);
+      await _webrtc.setRemoteDescription(description);
     } catch (e) {
       developer.log('Call: remote SDP refused: $e', name: 'FiretellSDK');
     }
   }
 
-  Future<void> _handleAnswered(
+  /// `call.offer`
+  void _onOffer(
     RTCSessionDescription? description,
     Map<String, dynamic>? data,
-  ) async {
-    if (!_isAwaitingAnswer) {
-      if (description != null) unawaited(_applyRemoteDescription(description));
-      if (_isOutbound) return; // repeated answer
-      active = true;
-      _state = CallState.active;
-      _emit(CallState.answered, data: data);
-      return;
-    }
+  );
 
-    _hasRemoteAnswered = true;
-    _changeState(CallState.answered, data: data);
+  /// `call.answered`
+  Future<void> _onAnswered(
+    RTCSessionDescription? description,
+    Map<String, dynamic>? data,
+  );
 
-    // Without its own SDP, the answer confirms the early media
-    final String? answer = description?.sdp ?? _earlyDescription?.sdp;
-    try {
-      if (answer != null) {
-        await _media
-            .setRemoteDescription(RTCSessionDescription(answer, 'answer'));
-      }
-      _activateIfReady();
-    } catch (e) {
-      developer.log('Call: answer refused: $e', name: 'FiretellSDK');
-      _fail('Failed to apply the answer');
-    }
-  }
+  /// Audio can flow in both directions.
+  void _onMediaConnected() {}
 
-  /// An outbound call is active once it is answered and audio can flow.
-  void _activateIfReady() {
-    if (_hasRemoteAnswered &&
-        _isMediaConnected &&
-        _state == CallState.answered) {
-      _changeState(CallState.active);
-    }
-  }
-
-  void _updateCaller(
-    Map<String, dynamic> data,
-    RTCSessionDescription? offer,
-  ) {
-    final Object? caller = data['from'];
-    final Object? number = caller is Map ? caller['number'] : caller;
-    from = number?.toString() ?? from;
-    fromName = data['from_name']?.toString() ?? fromName;
-    fromAvatar = data['from_avatar']?.toString() ?? fromAvatar;
-    transferReason = data['transfer_reason']?.toString() ?? transferReason;
-    if (data['is_transfer'] != null) isTransfer = data['is_transfer'] == true;
-    isVideo = data['is_video'] != null
-        ? data['is_video'] == true
-        : isVideo || (offer != null && _offersVideo(offer));
-  }
-
-  bool _offersVideo(RTCSessionDescription offer) =>
-      RegExp('m=video [1-9]').hasMatch(offer.sdp ?? '');
+  /// Whether the server's `call.state` may already make the call active.
+  bool get _canBeActive => true;
 
   // ─── Helpers ───────────────────────────────────────────────────────
 
@@ -507,7 +439,7 @@ class Call {
       );
     }
     _closeMedia();
-    await _media.open(iceServers: iceServers, video: isVideo);
+    await _webrtc.open(iceServers: iceServers, video: isVideo);
   }
 
   void _closeMedia() {
@@ -518,7 +450,7 @@ class Call {
       isSpeakerOn = false;
       Helper.setSpeakerphoneOn(false).catchError((Object _) {});
     }
-    _media.close();
+    _webrtc.close();
   }
 
   void _end(String reason, {Map<String, dynamic>? data}) {

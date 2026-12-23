@@ -8,12 +8,13 @@ import '../constants/signaling.dart';
 import '../enums/signaling_status.dart';
 import '../models/ws_message.dart';
 import '../utils/jwt_decoder.dart';
+import 'ws_event.dart';
 
 /// The WebSocket of one call: authentication, keep-alive and reconnect.
 ///
 /// Knows nothing about call state; it reports to its owner through callbacks.
-class CallSignaling {
-  CallSignaling({
+class CallWebSocketService {
+  CallWebSocketService({
     required this.readCallId,
     required this.readFallbackToken,
     required this.canReconnect,
@@ -152,13 +153,13 @@ class CallSignaling {
         final WsEventMessage? message = _parse(raw);
         if (message == null) return;
 
-        if (message.event == 'session.connected') {
+        if (message.event == WsEvents.sessionConnected) {
           authTimer?.cancel();
           _isReady = true;
           _startPing();
           _flushOutbox();
           if (!authenticated.isCompleted) authenticated.complete();
-        } else if (message.event == 'session.error' &&
+        } else if (message.event == WsEvents.sessionError &&
             _isReconnecting &&
             !_isReady) {
           // Failed reconnect attempt: let the retry loop handle it without
@@ -167,7 +168,7 @@ class CallSignaling {
           _detachChannel(channel);
           fail(StateError('session.error during reconnect'));
         } else {
-          if (message.event == 'session.error') {
+          if (message.event == WsEvents.sessionError) {
             fail(StateError('${message.data?['message'] ?? 'Session error'}'));
           }
           onMessage(message);
@@ -202,7 +203,7 @@ class CallSignaling {
     startAuthTimer();
     // session.connect bypasses the outbox / ready check.
     channel.sink.add(jsonEncode(WsEventMessage(
-      event: 'session.connect',
+      event: WsEvents.sessionConnect,
       data: _buildConnectData(isReconnect: isReconnect),
     ).toJson()));
 
@@ -286,8 +287,8 @@ class CallSignaling {
       return;
     }
 
-    Duration delay = SignalingConfig.reconnectBaseDelay *
-        (1 << _reconnectAttempt);
+    Duration delay =
+        SignalingConfig.reconnectBaseDelay * (1 << _reconnectAttempt);
     if (delay > SignalingConfig.reconnectMaxDelay) {
       delay = SignalingConfig.reconnectMaxDelay;
     }
@@ -340,7 +341,7 @@ class CallSignaling {
         _handleClose(SignalingConfig.closeDeadConnection);
         return;
       }
-      send('session.ping');
+      send(WsEvents.sessionPing);
     });
   }
 
@@ -350,7 +351,7 @@ class CallSignaling {
   }
 
   void _log(String text) => developer.log(
-        'CallSignaling[${readCallId()}]: $text',
+        'CallWebSocketService[${readCallId()}]: $text',
         name: 'FiretellSDK',
       );
 }

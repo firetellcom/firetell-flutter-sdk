@@ -6,8 +6,8 @@ import 'package:flutter_webrtc/flutter_webrtc.dart';
 import '../constants/ice_servers.dart';
 
 /// The WebRTC side of one call: microphone, camera, peer connection and SDP.
-class CallMedia {
-  CallMedia({required this.onConnected, required this.onFailed});
+class CallWebrtcService {
+  CallWebrtcService({required this.onConnected, required this.onFailed});
 
   static const Duration _iceGatheringTimeout = Duration(milliseconds: 2500);
 

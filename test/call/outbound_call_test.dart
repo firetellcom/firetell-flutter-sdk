@@ -76,6 +76,35 @@ void main() {
         webRtc.callsTo('streamDispose').isNotEmpty);
   }
 
+  test('every event that carries an SDP applies it', () async {
+    await withCall((call, client) async {
+      server.send('call.held', data: {
+        'sdp': {'type': 'offer', 'sdp': 'v=0 held'},
+      });
+      await waitFor(() => call.isHold);
+      server.send('call.unheld', data: {'sdp': 'v=0 unheld'});
+      await waitFor(() => !call.isHold);
+      server.send('call.sdp', data: {'sdp': 'v=0 early'});
+      server.send('call.state', data: {'state': 'RINGING', 'sdp': 'v=0 state'});
+      await waitFor(() => remoteDescriptions().length == 4);
+      expect(states(),
+          [CallState.onHold, CallState.active, CallState.ringing]);
+      expect(remoteDescriptions(), [
+        {'type': 'offer', 'sdp': 'v=0 held'},
+        {'type': 'pranswer', 'sdp': 'v=0 unheld'},
+        {'type': 'pranswer', 'sdp': 'v=0 early'},
+        {'type': 'pranswer', 'sdp': 'v=0 state'},
+      ]);
+    });
+  });
+
+  test('an outbound call cannot be accepted', () async {
+    await withCall((call, client) async {
+      await expectLater(call.accept(), throwsStateError);
+      expect(call.active, isTrue);
+    });
+  });
+
   group('answer', () {
     test('early media does not replace the real answer', () async {
       await withCall((call, client) async {
