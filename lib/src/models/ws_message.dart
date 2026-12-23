@@ -1,3 +1,5 @@
+import 'package:flutter_webrtc/flutter_webrtc.dart';
+
 /// Native WebSocket event-based message shape used for per-call signaling.
 ///
 /// Format: `{ "event": "<event_name>", "data": { ... } }`
@@ -16,6 +18,16 @@ class WsEventMessage {
 
   /// Event payload data.
   final Map<String, dynamic>? data;
+
+  /// The SDP carried by this message, if any: `{sdp: {type, sdp}}` or
+  /// `{type, sdp}`. Without a type it is an answer.
+  RTCSessionDescription? get sessionDescription {
+    final Object? sdp = data?['sdp'];
+    final Map<dynamic, dynamic>? source = sdp is Map ? sdp : data;
+    final Object? text = source?['sdp'];
+    if (text is! String) return null;
+    return RTCSessionDescription(text, source?['type'] as String? ?? 'answer');
+  }
 
   Map<String, dynamic> toJson() => {
         'event': event,
