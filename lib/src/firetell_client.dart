@@ -6,10 +6,10 @@ import 'api/api_client.dart';
 import 'api/calls_api.dart';
 import 'api/conversations_api.dart';
 import 'call/call.dart';
+import 'call/call_manager.dart';
 import 'call/ice_server_manager.dart';
 import 'constants/api_endpoints.dart';
 import 'constants/ice_servers.dart';
-import 'enums/enums.dart';
 import 'models/models.dart';
 import 'push/push_token_service.dart';
 import 'realtime/sse_stream_client.dart';
@@ -69,7 +69,7 @@ class FiretellClient {
   // ─── Public Properties ────────────────────────────────────────────
 
   /// Current active calls: `Map<call_id, Call>`.
-  final Map<String, Call> activeCalls = {};
+  Map<String, Call> get activeCalls => _callManager.activeCalls;
 
   /// ICE servers from workspace metadata (or defaults).
   ///
@@ -198,7 +198,6 @@ class FiretellClient {
   String _jwt;
   JwtPayload? _jwtPayload;
   late String _baseUrl;
-  List<String> _wsServers = [];
   Session? _session;
   bool _connected = false;
   late Completer<Session> _readyCompleter;
@@ -212,6 +211,13 @@ class FiretellClient {
   late final ConversationsApi _conversationsApi = ConversationsApi(_apiClient);
   late final IceServerManager _iceServerManager =
       IceServerManager(apiClient: _apiClient, metadataReady: ready);
+  late final CallManager _callManager = CallManager(
+    callsApi: _callsApi,
+    iceServerManager: _iceServerManager,
+    fallbackTokenProvider: () => _jwt.isEmpty ? null : _jwt,
+    defaultWebSocketUrl:
+        'wss://${_baseUrl.replaceFirst(RegExp(r'^https?://'), '')}/ws',
+  );
 
   // ─── Initialization ────────────────────────────────────────────────
 
@@ -229,11 +235,11 @@ class FiretellClient {
     try {
       final Map<String, dynamic> data =
           await _apiClient.get(ApiEndpoints.workspaceMetadata);
-      _wsServers = (data['ws_servers'] as List<dynamic>?)
-              ?.map((e) => e.toString())
-              .toList() ??
-          [];
-
+      final List<dynamic>? webSocketServers =
+          data['ws_servers'] as List<dynamic>?;
+      if (webSocketServers != null && webSocketServers.isNotEmpty) {
+        _callManager.defaultWebSocketUrl = webSocketServers.first.toString();
+      }
       _iceServerManager.apply(data);
 
       // Start SSE event stream
@@ -310,8 +316,6 @@ class FiretellClient {
 
     switch (event) {
       case 'call.ring':
-        // Refresh TURN credentials in parallel with ringing so accept() is fast
-        unawaited(ensureIceServers());
         final ringParams = CallRingParams(
           callId: _extractCallId(data),
           callToken: data['call_token'] as String? ?? '',
@@ -335,68 +339,17 @@ class FiretellClient {
           isVideo: data['is_video'] == true,
         );
         _callRingController.add(ringParams);
-
-        // Auto-create call session if call_token is present
-        if (ringParams.callToken.isNotEmpty) {
-          final wsUrl = ringParams.wsUrl ??
-              (_wsServers.isNotEmpty
-                  ? _wsServers[0]
-                  : 'wss://${_baseUrl.replaceFirst(RegExp(r'^https?://'), '')}/ws');
-          unawaited(() async {
-            try {
-              await createCallSession(
-                callToken: ringParams.callToken,
-                wsUrl: wsUrl,
-                callId: ringParams.callId,
-                options: CallOptions(
-                  to: ringParams.calleeNumber,
-                  from: ringParams.callerNumber,
-                  fromName: ringParams.callerName,
-                  fromAvatar: ringParams.callerAvatar,
-                  isVideo: ringParams.isVideo,
-                  isTransfer: ringParams.isTransfer,
-                  transferReason: ringParams.transferReason,
-                ),
-              );
-            } catch (e) {
-              developer.log(
-                'FiretellClient: Error connecting call WS from SSE ring: $e',
-                name: 'FiretellSDK',
-              );
-            }
-          }());
-        }
+        _callManager.handleRing(ringParams);
 
       case 'call.answered':
-        final callId = _extractCallId(data);
-        if (callId.isNotEmpty) {
-          final call = activeCalls[callId];
-          if (call != null && call.callState != CallState.active) {
-            // Trigger state update on the call
-          }
-        }
         _callAnsweredController.add(data);
 
       case 'call.canceled':
-        final callId = _extractCallId(data);
-        if (callId.isNotEmpty) {
-          final call = activeCalls[callId];
-          if (call != null) {
-            call.destroy(sendHangup: false);
-          }
-          activeCalls.remove(callId);
-        }
+        _callManager.closeCall(_extractCallId(data));
         _callCanceledController.add(data);
 
       case 'call.ended':
-        final callId = _extractCallId(data);
-        if (callId.isNotEmpty) {
-          final call = activeCalls[callId];
-          if (call != null) {
-            call.destroy(sendHangup: false);
-          }
-          activeCalls.remove(callId);
-        }
+        _callManager.closeCall(_extractCallId(data));
         _callEndedController.add(data);
 
       case 'call.created':
@@ -608,18 +561,13 @@ class FiretellClient {
     required String wsUrl,
     required String callId,
     CallOptions options = const CallOptions(),
-  }) async {
-    final call = Call(
-      iceServers: iceServers,
-      iceServersProvider: ensureIceServers,
-      fallbackTokenProvider: _fallbackToken,
-      options: options,
-    );
-    call.callId = callId;
-    activeCalls[callId] = call;
-    await call.connectSignaling(wsUrl, callToken);
-    return call;
-  }
+  }) =>
+      _callManager.createCallSession(
+        callToken: callToken,
+        wsUrl: wsUrl,
+        callId: callId,
+        options: options,
+      );
 
   /// Initiate a new outbound call.
   ///
@@ -632,39 +580,8 @@ class FiretellClient {
     required String to,
     String? from,
     bool isVideo = false,
-  }) async {
-    final call = Call(
-      iceServers: iceServers,
-      iceServersProvider: ensureIceServers,
-      fallbackTokenProvider: _fallbackToken,
-      options: CallOptions(
-        to: to,
-        from: from ?? '',
-        isVideo: isVideo,
-      ),
-    );
-
-    try {
-      // Setup WebRTC and gather Full ICE SDP
-      final sdp = await call.prepareOffer();
-
-      // REST API to create call
-      final res = await initiateCallRest(to, from: from, isVideo: isVideo);
-      call.callId = res.callId;
-      activeCalls[res.callId] = call;
-
-      // Connect dedicated per-call WebSocket
-      await call.connectSignaling(res.wsUrl, res.callToken);
-
-      // Send SDP offer over WebSocket
-      call.sendWsEvent('call.offer', {'sdp': sdp.sdp});
-
-      return call;
-    } catch (e) {
-      call.destroy(sendHangup: false);
-      rethrow;
-    }
-  }
+  }) =>
+      _callManager.makeOutboundCall(to: to, from: from, isVideo: isVideo);
 
   /// Handle an incoming call from a VoIP push notification.
   ///
@@ -677,47 +594,16 @@ class FiretellClient {
   /// // User taps "Answer" on CallKit / flutter_callkit_incoming
   /// await call.accept();
   /// ```
-  Future<Call> handlePushIncomingCall(CallRingParams params) async {
-    // Refresh TURN credentials in parallel (no-op if still valid / in flight)
-    unawaited(ensureIceServers());
-
-    final wsUrl = params.wsUrl ??
-        (_wsServers.isNotEmpty
-            ? _wsServers[0]
-            : 'wss://${_baseUrl.replaceFirst(RegExp(r'^https?://'), '')}/ws');
-
-    return createCallSession(
-      callToken: params.callToken,
-      wsUrl: wsUrl,
-      callId: params.callId,
-      options: CallOptions(
-        to: params.calleeNumber,
-        from: params.callerNumber,
-        fromName: params.callerName,
-        fromAvatar: params.callerAvatar,
-        isVideo: params.isVideo,
-        isTransfer: params.isTransfer,
-        transferReason: params.transferReason,
-      ),
-    );
-  }
+  Future<Call> handlePushIncomingCall(CallRingParams params) =>
+      _callManager.openIncomingCall(params);
 
   /// Send a call transfer via WebSocket or REST API fallback.
   Future<void> sendTransfer(
     String callId,
     String target, {
     String? reason,
-  }) async {
-    final call = activeCalls[callId];
-    if (call != null) {
-      await call.transfer(target, reason: reason);
-      return;
-    }
-
-    // REST fallback
-    await _callsApi.transfer(callId, target, reason: reason);
-    activeCalls.remove(callId);
-  }
+  }) =>
+      _callManager.transfer(callId, target, reason: reason);
 
   // ─── Lifecycle ─────────────────────────────────────────────────────
 
@@ -745,10 +631,7 @@ class FiretellClient {
     }
 
     // 2. Hangup all active calls
-    for (final call in activeCalls.values) {
-      call.destroy();
-    }
-    activeCalls.clear();
+    _callManager.closeAll();
 
     // 3. Clean up local session and SSE stream
     _cleanupSession();
@@ -757,10 +640,7 @@ class FiretellClient {
   /// Fully destroy the client — cleanup everything without server
   /// communication.
   void destroy() {
-    for (final call in activeCalls.values) {
-      call.destroy();
-    }
-    activeCalls.clear();
+    _callManager.closeAll();
     _sseSub?.cancel();
     _sseSub = null;
     _sseStateSub?.cancel();
@@ -804,10 +684,6 @@ class FiretellClient {
   }
 
   // ─── Helpers ───────────────────────────────────────────────────────
-
-  /// Agent JWT used by [Call] when resuming signaling with an expired
-  /// `call_token`.
-  String? _fallbackToken() => _jwt.isEmpty ? null : _jwt;
 
   String _extractCallId(Map<String, dynamic> data) {
     return data['data']?['call_id']?.toString() ??
