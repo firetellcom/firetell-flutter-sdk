@@ -62,6 +62,20 @@ call.onStateChange.listen((event) {
 Both `ended` and `error` are final: the call is over and its microphone and
 connections are released. Close the call screen on either one.
 
+## Ringback Tone
+
+The SDK does not play a sound while the callee rings: it tells the app when to.
+`player` stands for the audio player of your app.
+
+```dart
+final subscription = call.onRingback.listen((shouldPlay) {
+  shouldPlay ? player.play() : player.stop();
+});
+```
+
+It turns `false` once the network sends its own waiting sound, the callee answers or
+the call ends.
+
 ## Call State Machine
 
 ```

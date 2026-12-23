@@ -161,6 +161,8 @@ abstract class CallSession {
   final _muteController = StreamController<bool>.broadcast();
   final _cameraController = StreamController<bool>.broadcast();
   final _speakerController = StreamController<bool>.broadcast();
+  final _ringbackController = StreamController<bool>.broadcast();
+  bool _isRingbackNeeded = false;
 
   /// Call state changes.
   Stream<({CallState state, String? reason, Map<String, dynamic>? data})>
@@ -180,6 +182,21 @@ abstract class CallSession {
 
   /// Loudspeaker changes (true = on).
   Stream<bool> get onSpeakerChange => _speakerController.stream;
+
+  /// Whether the app should play its own ringback tone while the callee rings
+  /// (true = play, false = stop). It starts with the current value.
+  ///
+  /// It turns false once the network sends its own waiting sound, the callee
+  /// answers or the call ends.
+  /// Always false for an incoming call.
+  Stream<bool> get onRingback => Stream<bool>.multi((
+        MultiStreamController<bool> listener,
+      ) {
+        listener.add(_isRingbackNeeded);
+        listener
+            .addStream(_ringbackController.stream)
+            .whenComplete(listener.close);
+      });
 
   /// ICE connection state changes.
   Stream<String> get onMediaState => _webrtc.onIceState;
@@ -278,6 +295,7 @@ abstract class CallSession {
     _muteController.close();
     _cameraController.close();
     _speakerController.close();
+    _ringbackController.close();
     _webrtc.dispose();
     _webSocket.dispose();
   }
@@ -493,7 +511,14 @@ abstract class CallSession {
     Map<String, dynamic>? data,
   }) {
     _callState = state;
+    if (_isAnswered || _isOver) _setRingback(false);
     _emit(state, reason: reason, data: data);
+  }
+
+  void _setRingback(bool isNeeded) {
+    if (_isRingbackNeeded == isNeeded) return;
+    _isRingbackNeeded = isNeeded;
+    _ringbackController.add(isNeeded);
   }
 
   void _emit(CallState state, {String? reason, Map<String, dynamic>? data}) {

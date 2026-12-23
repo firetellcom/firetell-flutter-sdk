@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `CallSession.onRingback` tells the app when to play its own ringback tone, so an
+  outbound call is not silent while the callee rings.
+
 ### Changed
 
 - **Breaking:** the `Call` class is now `CallSession`. Replace `Call` with `CallSession`

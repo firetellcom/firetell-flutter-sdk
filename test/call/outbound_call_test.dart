@@ -283,6 +283,59 @@ void main() {
     });
   });
 
+  group('ringback', () {
+    late List<bool> ringback;
+
+    Future<void> withRingback(
+      Future<void> Function(CallSession call) body,
+    ) =>
+        withCall((call, client) async {
+          ringback = <bool>[];
+          call.onRingback.listen(ringback.add);
+          await pumpEventQueue();
+          expect(ringback, [true]);
+          await body(call);
+        });
+
+    test('stops when the network sends audio', () async {
+      await withRingback((call) async {
+        server.send('call.sdp', data: {'sdp': 'v=0 early'});
+        await waitFor(() => ringback.length == 2);
+        server.send('call.answered', data: {'sdp': 'v=0 answer'});
+        await waitFor(() => call.callState == CallState.answered);
+        await pumpEventQueue();
+        expect(ringback, [true, false]);
+      });
+    });
+
+    test('goes on when that audio is refused', () async {
+      webRtc.refusedSdpType = 'pranswer';
+      await withRingback((call) async {
+        server.send('call.sdp', data: {'sdp': 'v=0 early'});
+        await waitFor(() => remoteDescriptions().isNotEmpty);
+        await pumpEventQueue();
+        expect(ringback, [true]);
+      });
+    });
+
+    test('stops when the callee answers', () async {
+      await withRingback((call) async {
+        server.send('call.answered', data: {'sdp': 'v=0 answer'});
+        await waitFor(() => ringback.length == 2);
+        expect(ringback, [true, false]);
+      });
+    });
+
+    test('stops when the call ends, and its stream closes', () async {
+      await withRingback((call) async {
+        await call.hangup();
+        await waitFor(() => ringback.length == 2);
+        expect(ringback, [true, false]);
+        expect(await call.onRingback.toList(), [false]);
+      });
+    });
+  });
+
   group('failure', () {
     test('a failed media connection ends the call', () async {
       await withCall((call, client) async {

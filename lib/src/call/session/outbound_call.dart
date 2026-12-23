@@ -43,6 +43,7 @@ class OutboundCall extends CallSession {
 
       // 5. Send the offer: the callee's phone starts ringing
       _webSocket.send(WsEvents.callOffer, {'sdp': offer.sdp});
+      _setRingback(true);
     } catch (_) {
       unawaited(cancelOutboundCall());
       rethrow;
@@ -66,6 +67,7 @@ class OutboundCall extends CallSession {
       final RTCSessionDescription earlyMedia = RTCSessionDescription(
           serverMessage.data?['sdp'] as String, 'pranswer');
       await _webrtc.setRemoteDescription(earlyMedia);
+      _setRingback(false); // the user now hears the network's sound
     } catch (e) {
       developer.log('CallSession: early media refused: $e',
           name: 'FiretellSDK');
