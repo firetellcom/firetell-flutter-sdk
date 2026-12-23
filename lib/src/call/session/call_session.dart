@@ -84,7 +84,7 @@ abstract class CallSession {
   String? transferReason;
 
   /// Whether the call is in progress, from dialing or answering until it ends.
-  bool active = false;
+  bool get active => _callState != CallState.none && !_isOver;
 
   /// Whether the local microphone is muted.
   bool isMuted = false;
@@ -117,6 +117,17 @@ abstract class CallSession {
   MediaStream? get remoteStream => _webrtc.remoteStream;
 
   CallState _callState = CallState.none;
+
+  bool get _isOver => switch (_callState) {
+        CallState.ended || CallState.error || CallState.cancel => true,
+        _ => false,
+      };
+
+  bool get _isAnswered => switch (_callState) {
+        CallState.answered || CallState.active || CallState.onHold => true,
+        _ => false,
+      };
+
   bool _isDestroyed = false;
   bool _isMediaConnected = false;
 
@@ -130,10 +141,7 @@ abstract class CallSession {
   late final CallWebSocketService _webSocket = CallWebSocketService(
     readCallId: () => callId,
     readFallbackToken: () => fallbackTokenProvider?.call(),
-    canReconnect: () =>
-        callId != null &&
-        _callState != CallState.ended &&
-        _callState != CallState.error,
+    canReconnect: () => callId != null && !_isOver,
     onMessage: _handleMessage,
     onConnectionError: () => _emit(CallState.error, reason: 'WebSocket error'),
     onClosed: () {
@@ -246,7 +254,6 @@ abstract class CallSession {
       'target': target,
       if (reason != null) 'reason': reason,
     });
-    active = false;
     _closeMedia();
     _changeState(CallState.ended, reason: 'Transferred');
   }
@@ -256,13 +263,10 @@ abstract class CallSession {
     if (_isDestroyed) return;
     _isDestroyed = true;
 
-    if (sendHangup && active && callId != null) {
-      _webSocket.send(WsEvents.callHangup);
-    }
-    active = false;
+    if (sendHangup) _sendHangup();
     _webSocket.close();
     _closeMedia();
-    if (_callState != CallState.ended && _callState != CallState.error) {
+    if (!_isOver) {
       _changeState(CallState.ended, reason: 'Local Hangup');
     }
 
@@ -272,6 +276,10 @@ abstract class CallSession {
     _speakerController.close();
     _webrtc.dispose();
     _webSocket.dispose();
+  }
+
+  void _sendHangup() {
+    if (active && callId != null) _webSocket.send(WsEvents.callHangup);
   }
 
   // ─── In-call controls ──────────────────────────────────────────────
@@ -373,12 +381,7 @@ abstract class CallSession {
       case WsEvents.callUnheld:
         _changeState(CallState.active, data: data);
       case WsEvents.callState:
-        final Object? serverState = data?['state'];
-        final CallState state = serverState == null
-            ? _callState
-            : CallState.fromServer('$serverState');
-        final bool isTooEarly = state == CallState.active && !_canBeActive;
-        _changeState(isTooEarly ? CallState.answered : state, data: data);
+        _onServerState(CallState.fromServer('${data?['state']}'), data);
       case WsEvents.callCamera:
         // The other party turned their camera on or off
         final bool enabled = data?['enabled'] != false;
@@ -405,6 +408,23 @@ abstract class CallSession {
       await _webrtc.setRemoteDescription(description);
     } catch (e) {
       developer.log('CallSession: remote SDP refused: $e', name: 'FiretellSDK');
+    }
+  }
+
+  /// `call.state`
+  void _onServerState(CallState state, Map<String, dynamic>? data) {
+    switch (state) {
+      case CallState.none:
+        return; // a state this SDK does not know
+      case CallState.ended || CallState.cancel:
+        _end(data?['reason'] as String?, state: state, data: data);
+      case CallState.initiated || CallState.trying || CallState.ringing
+          when _isAnswered:
+        return; // arrived late
+      case CallState.active when !_canBeActive:
+        _changeState(CallState.answered, data: data);
+      default:
+        _changeState(state, data: data);
     }
   }
 
@@ -446,17 +466,20 @@ abstract class CallSession {
     _webrtc.close();
   }
 
-  void _end(String reason, {Map<String, dynamic>? data}) {
-    if (_callState != CallState.ended) {
-      _changeState(CallState.ended, reason: reason, data: data);
-    }
+  void _end(
+    String? reason, {
+    CallState state = CallState.ended,
+    Map<String, dynamic>? data,
+  }) {
+    if (!_isOver) _changeState(state, reason: reason, data: data);
     destroy(sendHangup: false);
   }
 
   void _fail(String reason, {bool sendHangup = true}) {
     if (_isDestroyed) return;
+    if (sendHangup) _sendHangup();
     _changeState(CallState.error, reason: reason);
-    destroy(sendHangup: sendHangup);
+    destroy(sendHangup: false);
   }
 
   void _changeState(

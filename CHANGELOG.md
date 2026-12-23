@@ -25,6 +25,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Audio calls start on the earpiece on Android.
 - **Breaking:** `CallSession` no longer has `iceServers`, `iceServersProvider` and the
   `IceServersProvider` typedef. `CallSession(iceServers: ...)` still works.
+- `CallSession.active` is read-only: it follows `callState`.
 - `FiretellClient.activeCalls` returns a copy: ended calls leave it by themselves.
 - **Breaking:** `prepareOffer()` is no longer public: `makeOutboundCall` does this step
   itself.
@@ -33,6 +34,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Early media (`call.sdp`) no longer causes the real answer to be ignored.
 - `call.transferred` ends the call.
+- A `call.state` of `ended` or `canceled` ends the call and releases the microphone.
+  Unknown and late states are ignored, so they no longer disturb a call in progress.
+- A new offer during an answered call no longer makes it ring again.
 - Ended calls and calls that failed to connect are removed from
   `FiretellClient.activeCalls` without waiting for the server.
 - Logging out or destroying the client while a call is being dialed stops that call.

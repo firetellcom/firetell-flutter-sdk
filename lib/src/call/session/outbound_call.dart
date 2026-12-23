@@ -20,7 +20,6 @@ class OutboundCall extends CallSession {
   /// Dials. Completes once the offer is sent, throws if any step fails.
   Future<void> start(MakeCallPayload payload) async {
     final Duration stepTimeout = SignalingConfig.outboundStepTimeout;
-    active = true;
     _callState = CallState.initiated;
 
     try {

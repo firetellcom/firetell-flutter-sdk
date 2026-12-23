@@ -9,6 +9,10 @@ class IncomingCall extends CallSession {
     super.callInformation,
   }) : super._();
 
+  /// A ringing call is not in progress until it is accepted.
+  @override
+  bool get active => _isAnswered;
+
   @override
   Future<void> accept() async {
     final RTCSessionDescription? offer = remoteDescription;
@@ -26,7 +30,6 @@ class IncomingCall extends CallSession {
 
       // 3. Send the answer: both sides can talk
       _webSocket.send(WsEvents.callAnswer, {'sdp': answer.sdp});
-      active = true;
       _callState = CallState.answered;
     } catch (_) {
       _callState = CallState.error;
@@ -37,7 +40,17 @@ class IncomingCall extends CallSession {
 
   // ─── Server events ─────────────────────────────────────────────────
 
-  /// The caller's offer arrived: the call rings.
+  /// Only [accept] answers the call, whatever the server reports.
+  @override
+  void _onServerState(CallState state, Map<String, dynamic>? data) {
+    final bool needsAnswer =
+        state == CallState.active || state == CallState.onHold;
+    if (needsAnswer && !_isAnswered) return;
+    super._onServerState(state, data);
+  }
+
+  /// The caller's offer arrived: the call rings, unless it is already answered
+  /// and the offer only renegotiates it.
   @override
   void _onOffer(
     RTCSessionDescription? description,
@@ -45,7 +58,7 @@ class IncomingCall extends CallSession {
   ) {
     remoteDescription = description ?? remoteDescription;
     _updateCaller(data ?? const {}, description);
-    _changeState(CallState.ringing, data: data);
+    if (!_isAnswered) _changeState(CallState.ringing, data: data);
   }
 
   /// The server confirmed our answer.
@@ -55,7 +68,6 @@ class IncomingCall extends CallSession {
     Map<String, dynamic>? data,
   ) async {
     if (description != null) unawaited(_applyRemoteDescription(description));
-    active = true;
     _callState = CallState.active;
     _emit(CallState.answered, data: data);
   }

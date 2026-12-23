@@ -78,6 +78,7 @@ void main() {
 
   test('every event that carries an SDP applies it', () async {
     await withCall((call, client) async {
+      server.send('call.state', data: {'state': 'RINGING', 'sdp': 'v=0 state'});
       server.send('call.held', data: {
         'sdp': {'type': 'offer', 'sdp': 'v=0 held'},
       });
@@ -85,17 +86,80 @@ void main() {
       server.send('call.unheld', data: {'sdp': 'v=0 unheld'});
       await waitFor(() => !call.isHold);
       server.send('call.sdp', data: {'sdp': 'v=0 early'});
-      server.send('call.state', data: {'state': 'RINGING', 'sdp': 'v=0 state'});
       await waitFor(() => remoteDescriptions().length == 4);
       expect(states(),
-          [CallState.onHold, CallState.active, CallState.ringing]);
+          [CallState.ringing, CallState.onHold, CallState.active]);
       expect(remoteDescriptions(), [
+        {'type': 'pranswer', 'sdp': 'v=0 state'},
         {'type': 'offer', 'sdp': 'v=0 held'},
         {'type': 'pranswer', 'sdp': 'v=0 unheld'},
         {'type': 'pranswer', 'sdp': 'v=0 early'},
-        {'type': 'pranswer', 'sdp': 'v=0 state'},
       ]);
     });
+  });
+
+  group('call.state', () {
+    test('follows the call forward, never back', () async {
+      await withCall((call, client) async {
+        for (final String state in <String>['initiated', 'trying', 'ringing']) {
+          server.send('call.state', data: {'state': state});
+        }
+        await waitFor(() => events.length == 3);
+        webRtc.emitIceState('connected');
+        server.send('call.answered', data: {'sdp': 'v=0 answer'});
+        await waitFor(() => call.callState == CallState.active);
+        for (final String state in <String>[
+          'ringing', // late
+          'onhold',
+          'active',
+          'held',
+          'answered',
+        ]) {
+          server.send('call.state', data: {'state': state});
+        }
+        await waitFor(() => events.length == 9);
+        expect(states(), [
+          CallState.initiated,
+          CallState.trying,
+          CallState.ringing,
+          CallState.answered,
+          CallState.active,
+          CallState.onHold,
+          CallState.active,
+          CallState.onHold,
+          CallState.active,
+        ]);
+      });
+    });
+
+    test('an unknown state leaves the call as it is', () async {
+      await withCall((call, client) async {
+        server.send('call.state', data: {'state': 'queued'});
+        server.send('call.camera'); // marks that the state was handled
+        await waitFor(() => events.isNotEmpty);
+        expect(call.callState, CallState.initiated);
+
+        await call.hangup();
+        await waitFor(() => server.events('call.hangup').isNotEmpty);
+        await expectEnded(client);
+      });
+    });
+
+    for (final (String state, CallState expected) in <(String, CallState)>[
+      ('ended', CallState.ended),
+      ('completed', CallState.ended),
+      ('canceled', CallState.cancel),
+    ]) {
+      test('$state ends the call and releases the microphone', () async {
+        await withCall((call, client) async {
+          server.send('call.state', data: {'state': state});
+          await expectEnded(client);
+          expect(states(), [expected]);
+          expect(call.active, isFalse);
+          expect(server.events('call.hangup'), isEmpty);
+        });
+      });
+    }
   });
 
   test('uses the ICE servers held by the client', () async {

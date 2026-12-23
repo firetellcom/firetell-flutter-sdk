@@ -70,24 +70,26 @@ void main() {
     expect(call.remoteDescription, isNotNull);
   });
 
-  test('call.state maps every server state', () async {
-    const Map<String, CallState> states = {
-      'initiated': CallState.initiated,
-      'trying': CallState.trying,
-      'ringing': CallState.ringing,
-      'answered': CallState.active,
-      'active': CallState.active,
-      'onhold': CallState.onHold,
-      'held': CallState.onHold,
-      'ended': CallState.ended,
-      'completed': CallState.ended,
-      'canceled': CallState.cancel,
-      'unknown': CallState.none,
-    };
-    for (final MapEntry<String, CallState> entry in states.entries) {
-      await receive('call.state', {'state': entry.key});
-      expect(events.last.state, entry.value, reason: entry.key);
-    }
+  test('call.state cannot answer a ringing call', () async {
+    await receive('call.offer', {'sdp': 'v=0 offer', 'type': 'offer'});
+    server.send('call.state', data: {'state': 'active'});
+    server.send('call.state', data: {'state': 'onhold'});
+    await receive('call.camera');
+    expect(call.callState, CallState.ringing);
+    expect(call.active, isFalse);
+
+    await call.accept();
+    expect(call.active, isTrue);
+    await receive('call.state', {'state': 'active'});
+    expect(call.callState, CallState.active);
+  });
+
+  test('a new offer does not make an answered call ring again', () async {
+    await answer();
+    server.send('call.offer', data: {'sdp': 'v=0 again', 'type': 'offer'});
+    await receive('call.camera');
+    expect(call.callState, CallState.answered);
+    expect(call.active, isTrue);
   });
 
   test('a camera event keeps the call state', () async {

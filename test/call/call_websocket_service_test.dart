@@ -22,6 +22,13 @@ void main() {
     return call;
   }
 
+  /// Connects [call] and has the server confirm it as answered.
+  Future<void> connectAnswered(CallSession call, String callToken) async {
+    await call.connectSignaling(server.url, callToken);
+    server.send('call.answered');
+    await waitFor(() => call.active);
+  }
+
   setUp(() async {
     SignalingConfig.reset();
     SignalingConfig.reconnectBaseDelay = const Duration(milliseconds: 50);
@@ -61,8 +68,8 @@ void main() {
   test('unexpected drop → resumes with call_id + reconnect:true, flushes outbox',
       () async {
     final token = fakeJwt(expiresAtSeconds: _nowSec() + 3600);
-    final call = newCall()..active = true;
-    await call.connectSignaling(server.url, token);
+    final call = newCall();
+    await connectAnswered(call, token);
 
     server.autoConnect = false; // hold the resume until we queued an event
     await server.dropLast(4001);
@@ -91,10 +98,10 @@ void main() {
   });
 
   test('close code 1000 → no reconnect, active call ends', () async {
-    final call = newCall()..active = true;
+    final call = newCall();
     final states = <CallState>[];
     call.onStateChange.listen((e) => states.add(e.state));
-    await call.connectSignaling(server.url, fakeJwt(expiresAtSeconds: _nowSec() + 3600));
+    await connectAnswered(call, fakeJwt(expiresAtSeconds: _nowSec() + 3600));
 
     await server.dropLast(1000);
     await waitFor(() => call.callState == CallState.ended);
@@ -106,12 +113,12 @@ void main() {
 
   test('reconnect window elapses → failed + call ended', () async {
     SignalingConfig.reconnectWindow = const Duration(milliseconds: 600);
-    final call = newCall()..active = true;
+    final call = newCall();
     String? endReason;
     call.onStateChange.listen((e) {
       if (e.state == CallState.ended) endReason ??= e.reason;
     });
-    await call.connectSignaling(server.url, fakeJwt(expiresAtSeconds: _nowSec() + 3600));
+    await connectAnswered(call, fakeJwt(expiresAtSeconds: _nowSec() + 3600));
 
     server.acceptConnections = false;
     await server.dropLast(4001);
@@ -125,8 +132,8 @@ void main() {
   test('expired call_token → agent JWT used on resume', () async {
     final expiredToken = fakeJwt(expiresAtSeconds: _nowSec() - 10);
     final agentJwt = fakeJwt(expiresAtSeconds: _nowSec() + 3600, subject: 'agent_jwt');
-    final call = newCall(fallback: agentJwt)..active = true;
-    await call.connectSignaling(server.url, expiredToken);
+    final call = newCall(fallback: agentJwt);
+    await connectAnswered(call, expiredToken);
 
     await server.dropLast(4001);
     await waitFor(() => statuses.contains(SignalingStatus.reconnected));
@@ -141,8 +148,8 @@ void main() {
       () async {
     SignalingConfig.pingInterval = const Duration(milliseconds: 100);
     SignalingConfig.idleTimeout = const Duration(milliseconds: 250);
-    final call = newCall()..active = true;
-    await call.connectSignaling(server.url, fakeJwt(expiresAtSeconds: _nowSec() + 3600));
+    final call = newCall();
+    await connectAnswered(call, fakeJwt(expiresAtSeconds: _nowSec() + 3600));
 
     await Future<void>.delayed(const Duration(milliseconds: 700));
 
@@ -156,8 +163,8 @@ void main() {
     SignalingConfig.pingInterval = const Duration(milliseconds: 100);
     SignalingConfig.idleTimeout = const Duration(milliseconds: 250);
     server.replyPong = false;
-    final call = newCall()..active = true;
-    await call.connectSignaling(server.url, fakeJwt(expiresAtSeconds: _nowSec() + 3600));
+    final call = newCall();
+    await connectAnswered(call, fakeJwt(expiresAtSeconds: _nowSec() + 3600));
 
     await waitFor(() => statuses.contains(SignalingStatus.reconnected));
     expect(server.events('session.connect').last['data']['reconnect'], true);
@@ -165,8 +172,8 @@ void main() {
   });
 
   test('destroy closes with 1000 and does not reconnect', () async {
-    final call = newCall()..active = true;
-    await call.connectSignaling(server.url, fakeJwt(expiresAtSeconds: _nowSec() + 3600));
+    final call = newCall();
+    await connectAnswered(call, fakeJwt(expiresAtSeconds: _nowSec() + 3600));
     final ws = server.sockets.single;
 
     await call.destroy(sendHangup: true);
