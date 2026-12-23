@@ -47,8 +47,7 @@ class CallManager {
       final MakeCallResponse response = await callsRepository.makeCall(
         MakeCallPayload(to: to, from: from, isVideo: isVideo),
       );
-      call.callId = response.callId;
-      activeCalls[response.callId] = call;
+      _track(response.callId, call);
 
       await call.connectSignaling(response.wsUrl, response.callToken);
       call.sendWsEvent('call.offer', {'sdp': offer.sdp});
@@ -100,10 +99,15 @@ class CallManager {
     required String callId,
     required CallOptions options,
   }) async {
-    final Call call = _buildCallObject(options)..callId = callId;
-    activeCalls[callId] = call;
-    await call.connectSignaling(wsUrl, callToken);
-    return call;
+    final Call call = _buildCallObject(options);
+    _track(callId, call);
+    try {
+      await call.connectSignaling(wsUrl, callToken);
+      return call;
+    } catch (_) {
+      unawaited(call.destroy(sendHangup: false));
+      rethrow;
+    }
   }
 
   /// Transfers over the call's WebSocket, or REST when it is not ours.
@@ -130,6 +134,19 @@ class CallManager {
       unawaited(call.destroy());
     }
     activeCalls.clear();
+  }
+
+  /// Lists the call in [activeCalls] until it is over, whoever ends it.
+  void _track(String callId, Call call) {
+    call.callId = callId;
+    activeCalls[callId] = call;
+    call.onStateChange.listen(
+      null,
+      onDone: () {
+        // A newer call may have taken over this ID
+        if (identical(activeCalls[callId], call)) activeCalls.remove(callId);
+      },
+    );
   }
 
   /// Only builds the object; nothing is dialed or connected yet.

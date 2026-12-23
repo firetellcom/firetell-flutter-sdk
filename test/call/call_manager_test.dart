@@ -213,6 +213,50 @@ void main() {
     });
   }
 
+  test('hanging up locally forgets the call', () async {
+    await withClient((client) async {
+      final Call call = await client.makeOutboundCall(to: '1002');
+      expect(client.activeCalls, {'call_1': call});
+
+      await call.hangup();
+      await waitFor(() => client.activeCalls.isEmpty);
+    });
+  });
+
+  test('a call that cannot connect is forgotten', () async {
+    server.acceptConnections = false;
+    await withClient((client) async {
+      await expectLater(client.makeOutboundCall(to: '1002'), throwsA(anything));
+      await waitFor(() => client.activeCalls.isEmpty);
+
+      await expectLater(
+        client.createCallSession(
+          callToken: 'token_2',
+          wsUrl: server.url,
+          callId: 'call_2',
+        ),
+        throwsA(anything),
+      );
+      await waitFor(() => client.activeCalls.isEmpty);
+    });
+  });
+
+  test('closing an old call keeps a newer one with the same id', () async {
+    await withClient((client) async {
+      Future<Call> open() => client.createCallSession(
+            callToken: 'token_2',
+            wsUrl: server.url,
+            callId: 'call_2',
+          );
+      final Call older = await open();
+      final Call newer = await open();
+
+      await older.destroy();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(client.activeCalls, {'call_2': newer});
+    });
+  });
+
   test('push call without ws_url uses the workspace WebSocket server',
       () async {
     backend.webSocketServers = <String>[server.url];
