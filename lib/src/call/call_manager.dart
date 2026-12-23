@@ -102,7 +102,7 @@ class CallManager {
     )..callId = callId;
     _track(call);
     try {
-      await call.connectSignaling(wsUrl, callToken);
+      await call.connectSignaling(wsUrl: wsUrl, callToken: callToken);
       return call;
     } catch (_) {
       unawaited(call.destroy(sendHangup: false));

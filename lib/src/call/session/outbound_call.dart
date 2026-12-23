@@ -38,8 +38,10 @@ class OutboundCall extends CallSession {
       callId = createdCall.callId;
 
       // 4. Open the call WebSocket
-      await connectSignaling(createdCall.wsUrl, createdCall.callToken)
-          .timeout(stepTimeout);
+      await connectSignaling(
+        wsUrl: createdCall.wsUrl,
+        callToken: createdCall.callToken,
+      ).timeout(stepTimeout);
 
       // 5. Send the offer: the callee's phone starts ringing
       _webSocket.send(WsEvents.callOffer, {'sdp': offer.sdp});

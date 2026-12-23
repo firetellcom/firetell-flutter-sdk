@@ -26,7 +26,7 @@ void main() {
     call = CallSession(iceServers: const [])..callId = 'call_1';
     events = [];
     call.onStateChange.listen(events.add);
-    await call.connectSignaling(server.url, fakeJwt());
+    await call.connectSignaling(wsUrl: server.url, callToken: fakeJwt());
   });
 
   tearDown(() async {
@@ -133,7 +133,7 @@ void main() {
       {'urls': 'turn:push.example'},
     ])
       ..callId = 'call_2';
-    await pushed.connectSignaling(server.url, fakeJwt());
+    await pushed.connectSignaling(wsUrl: server.url, callToken: fakeJwt());
     server.send('call.offer', data: {'sdp': 'v=0 offer', 'type': 'offer'});
     await waitFor(() => pushed.remoteDescription != null);
     await pushed.accept();

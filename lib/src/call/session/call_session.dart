@@ -193,8 +193,11 @@ abstract class CallSession {
   /// Connects this call's WebSocket and authenticates with [callToken].
   ///
   /// It is kept alive and reconnected automatically; see [onSignaling].
-  Future<void> connectSignaling(String wsUrl, String callToken) =>
-      _webSocket.connect(wsUrl, callToken);
+  Future<void> connectSignaling({
+    required String wsUrl,
+    required String callToken,
+  }) =>
+      _webSocket.connect(wsUrl: wsUrl, callToken: callToken);
 
   /// Sends an event over this call's WebSocket, or queues it (up to 50) while
   /// reconnecting.

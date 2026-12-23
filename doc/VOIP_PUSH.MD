@@ -226,7 +226,10 @@ Future<void> _handleAnswer(CallEvent event) async {
   call.callId = params.callId;
 
   // Connect WS + accept — uses ws_url + call_token from push payload
-  await call.connectSignaling(params.wsUrl!, params.callToken);
+  await call.connectSignaling(
+    wsUrl: params.wsUrl!,
+    callToken: params.callToken,
+  );
   await call.accept();
 
   // Audio is now flowing ✅

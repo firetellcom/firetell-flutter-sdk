@@ -152,7 +152,7 @@ class ColdStartCallHandler {
       call.callId = callId;
 
       // Connect WS (3s auth timeout) + accept (WebRTC setup)
-      await call.connectSignaling(wsUrl, callToken);
+      await call.connectSignaling(wsUrl: wsUrl, callToken: callToken);
       await call.accept();
 
       activeCall = call;

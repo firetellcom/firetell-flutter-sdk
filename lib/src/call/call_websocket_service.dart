@@ -71,8 +71,8 @@ class CallWebSocketService {
   bool get isReconnecting => _isReconnecting;
 
   /// Opens the socket and completes once the session is authenticated.
-  Future<void> connect(String url, String callToken) {
-    _url = url;
+  Future<void> connect({required String wsUrl, required String callToken}) {
+    _url = wsUrl;
     _callToken = callToken;
     return _openSocket(isReconnect: false);
   }

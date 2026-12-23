@@ -24,7 +24,7 @@ void main() {
 
   /// Connects [call] and has the server confirm it as answered.
   Future<void> connectAnswered(CallSession call, String callToken) async {
-    await call.connectSignaling(server.url, callToken);
+    await call.connectSignaling(wsUrl: server.url, callToken: callToken);
     server.send('call.answered');
     await waitFor(() => call.active);
   }
@@ -47,7 +47,7 @@ void main() {
   test('initial session.connect carries only call_token', () async {
     final token = fakeJwt(expiresAtSeconds: _nowSec() + 3600);
     final call = newCall();
-    await call.connectSignaling(server.url, token);
+    await call.connectSignaling(wsUrl: server.url, callToken: token);
 
     expect(server.events('session.connect').single['data'], {
       'call_token': token,
@@ -59,7 +59,7 @@ void main() {
     server.autoConnect = false;
     final call = newCall();
     await expectLater(
-      call.connectSignaling(server.url, fakeJwt(expiresAtSeconds: _nowSec() + 3600)),
+      call.connectSignaling(wsUrl: server.url, callToken: fakeJwt(expiresAtSeconds: _nowSec() + 3600)),
       throwsA(isA<TimeoutException>()),
     );
     await call.destroy();
