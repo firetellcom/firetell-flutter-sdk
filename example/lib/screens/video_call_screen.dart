@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 class VideoCallScreen extends StatefulWidget {
   const VideoCallScreen({super.key, required this.call});
 
-  final Call call;
+  final CallSession call;
 
   @override
   State<VideoCallScreen> createState() => _VideoCallScreenState();

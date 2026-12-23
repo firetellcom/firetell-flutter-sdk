@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:developer' as developer;
 
 import 'call/call_manager.dart';
-import 'call/session/call.dart';
+import 'call/session/call_session.dart';
 import 'call/ice_server_manager.dart';
 import 'constants/api_endpoints.dart';
 import 'constants/ice_servers.dart';
@@ -73,8 +73,8 @@ class FiretellClient {
 
   // ─── Public Properties ────────────────────────────────────────────
 
-  /// Current active calls: `Map<call_id, Call>`.
-  Map<String, Call> get activeCalls => _callManager.activeCalls;
+  /// Current active calls: `Map<call_id, CallSession>`.
+  Map<String, CallSession> get activeCalls => _callManager.activeCalls;
 
   /// ICE servers from workspace metadata (or defaults).
   ///
@@ -117,8 +117,8 @@ class FiretellClient {
   /// Incoming call ring notification (from SSE stream).
   Stream<CallRingParams> get onCallRing => _events.callRing.stream;
 
-  /// Incoming call offer with SDP ready (Call has WS connected).
-  Stream<Call> get onCallOffer => _events.callOffer.stream;
+  /// Incoming call offer with SDP ready (CallSession has WS connected).
+  Stream<CallSession> get onCallOffer => _events.callOffer.stream;
 
   /// New call created in workspace.
   Stream<Map<String, dynamic>> get onCallCreated => _events.callCreated.stream;
@@ -375,9 +375,9 @@ class FiretellClient {
 
   // ─── Call Session Management ───────────────────────────────────────
 
-  /// Create a new [Call] instance and connect its dedicated per-call
+  /// Create a new [CallSession] instance and connect its dedicated per-call
   /// WebSocket signaling channel.
-  Future<Call> createCallSession({
+  Future<CallSession> createCallSession({
     required String callToken,
     required String wsUrl,
     required String callId,
@@ -392,12 +392,12 @@ class FiretellClient {
 
   /// Initiate a new outbound call.
   ///
-  /// Creates a [Call], sets up WebRTC media, gathers Full ICE candidates,
+  /// Creates a [CallSession], sets up WebRTC media, gathers Full ICE candidates,
   /// calls the REST API, connects the per-call WebSocket, and sends
   /// the SDP offer.
   ///
-  /// Returns the [Call] instance for controlling the call.
-  Future<Call> makeOutboundCall({
+  /// Returns the [CallSession] instance for controlling the call.
+  Future<CallSession> makeOutboundCall({
     required String to,
     String? from,
     bool isVideo = false,
@@ -406,7 +406,7 @@ class FiretellClient {
 
   /// Handle an incoming call from a VoIP push notification.
   ///
-  /// Creates a [Call] instance from the push payload parameters and
+  /// Creates a [CallSession] instance from the push payload parameters and
   /// connects the signaling WebSocket. The call is NOT auto-answered —
   /// the consumer must call `call.accept()` when the user taps answer.
   ///
@@ -415,7 +415,7 @@ class FiretellClient {
   /// // User taps "Answer" on CallKit / flutter_callkit_incoming
   /// await call.accept();
   /// ```
-  Future<Call> handlePushIncomingCall(CallRingParams params) =>
+  Future<CallSession> handlePushIncomingCall(CallRingParams params) =>
       _callManager.openIncomingCall(params);
 
   /// Send a call transfer via WebSocket or REST API fallback.

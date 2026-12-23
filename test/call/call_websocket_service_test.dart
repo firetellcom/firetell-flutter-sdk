@@ -13,8 +13,8 @@ void main() {
   late FakeSignalingServer server;
   late List<SignalingStatus> statuses;
 
-  Call newCall({String? token, String? fallback}) {
-    final call = Call(
+  CallSession newCall({String? token, String? fallback}) {
+    final call = CallSession(
       iceServers: const [],
       fallbackTokenProvider: fallback == null ? null : () => fallback,
     )..callId = 'call_123';

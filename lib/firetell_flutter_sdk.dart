@@ -6,7 +6,7 @@
 library;
 
 export 'src/firetell_client.dart';
-export 'src/call/session/call.dart' show Call, IceServersProvider;
+export 'src/call/session/call_session.dart' show CallSession, IceServersProvider;
 export 'src/enums/enums.dart';
 export 'src/models/models.dart';
 export 'src/push/push.dart';

@@ -1,8 +1,8 @@
-part of 'call.dart';
+part of 'call_session.dart';
 
 /// A call placed to us: it receives the caller's SDP offer, rings, and is
 /// then accepted or rejected.
-class IncomingCall extends Call {
+class IncomingCall extends CallSession {
   IncomingCall({
     required super.iceServers,
     super.iceServersProvider,

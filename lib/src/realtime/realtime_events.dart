@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
 
-import '../call/session/call.dart';
+import '../call/session/call_session.dart';
 import '../data/conversations/conversations_model.dart';
 import '../models/call_ring_params.dart';
 import 'sse_stream_client.dart';
@@ -24,7 +24,7 @@ class RealtimeEvents {
   final void Function(Exception error) onConnectionRejected;
 
   final callRing = StreamController<CallRingParams>.broadcast();
-  final callOffer = StreamController<Call>.broadcast();
+  final callOffer = StreamController<CallSession>.broadcast();
   final callCreated = StreamController<Map<String, dynamic>>.broadcast();
   final callStarted = StreamController<Map<String, dynamic>>.broadcast();
   final callAnswered = StreamController<Map<String, dynamic>>.broadcast();

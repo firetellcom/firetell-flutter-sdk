@@ -28,13 +28,13 @@ class ColdStartCallHandler {
   static GlobalKey<NavigatorState>? navigatorKey;
 
   /// The call that was connected during cold start.
-  static Call? activeCall;
+  static CallSession? activeCall;
 
   /// Whether the in-call screen is currently displayed.
   static bool isCallScreenPresented = false;
 
   /// Callback for when a push-originated call is connected.
-  static void Function(Call call)? onCallConnected;
+  static void Function(CallSession call)? onCallConnected;
 
   /// Initialize the global CallKit event listener and lifecycle observer.
   ///
@@ -137,7 +137,7 @@ class ColdStartCallHandler {
       // Load cached ICE servers (workspace TURN) or fall back to defaults
       final iceServers = await IceServerCache.load();
 
-      final call = Call(
+      final call = CallSession(
         iceServers: iceServers,
         options: CallOptions(
           to: params.calleeNumber,
@@ -197,7 +197,7 @@ class ColdStartCallHandler {
       // Extract base URL from ws_url (wss://host/ws → https://host)
       final baseUrl = _wsUrlToBaseUrl(wsUrl);
       if (baseUrl != null) {
-        final call = Call(iceServers: []);
+        final call = CallSession(iceServers: []);
         call.callId = callId;
         await call.rejectViaHttp(
           baseUrl: baseUrl,

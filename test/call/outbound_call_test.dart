@@ -55,10 +55,10 @@ void main() {
       });
 
   Future<void> withCall(
-    Future<void> Function(Call call, FiretellClient client) body,
+    Future<void> Function(CallSession call, FiretellClient client) body,
   ) =>
       withClient((FiretellClient client) async {
-        final Call call = await client.makeOutboundCall(to: '1002');
+        final CallSession call = await client.makeOutboundCall(to: '1002');
         call.onStateChange.listen(events.add);
         await body(call, client);
       });
@@ -235,7 +235,7 @@ void main() {
     test('a rejected call token fails at once', () async {
       server.autoConnect = false;
       await withClient((client) async {
-        final Future<Call> pending = client.makeOutboundCall(to: '1002');
+        final Future<CallSession> pending = client.makeOutboundCall(to: '1002');
         final Future<void> expectation = expectLater(
           pending,
           throwsA(isA<StateError>()
@@ -284,7 +284,7 @@ void main() {
     test('does not wait for more candidates than needed', () async {
       webRtc.completesGathering = false;
       await withClient((client) async {
-        final Future<Call> pending = client.makeOutboundCall(to: '1002');
+        final Future<CallSession> pending = client.makeOutboundCall(to: '1002');
         await waitFor(() => webRtc.callsTo('setLocalDescription').isNotEmpty);
         await pumpEventQueue();
         webRtc.emitCandidate('candidate:1 typ host');

@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 class CallScreen extends StatefulWidget {
   const CallScreen({super.key, required this.call});
 
-  final Call call;
+  final CallSession call;
 
   @override
   State<CallScreen> createState() => _CallScreenState();

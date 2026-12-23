@@ -1,4 +1,4 @@
-/// Call-level event names emitted by the [Call] class.
+/// Call-level event names emitted by the [CallSession] class.
 enum CallEvent {
   /// Call state changed.
   state,

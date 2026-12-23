@@ -1,8 +1,8 @@
-part of 'call.dart';
+part of 'call_session.dart';
 
 /// A call we place: it is created on the server, rings the callee, and is
 /// active once they answer.
-class OutboundCall extends Call {
+class OutboundCall extends CallSession {
   OutboundCall({
     required this.callsRepository,
     required super.iceServers,
@@ -96,7 +96,7 @@ class OutboundCall extends Call {
       }
       _activateIfReady();
     } catch (e) {
-      developer.log('Call: answer refused: $e', name: 'FiretellSDK');
+      developer.log('CallSession: answer refused: $e', name: 'FiretellSDK');
       _fail('Failed to apply the answer');
     }
   }

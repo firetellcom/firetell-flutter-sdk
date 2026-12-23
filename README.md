@@ -111,7 +111,7 @@ final call = await client.handlePushIncomingCall(ringParams);
 await call.accept();
 
 // When user declines (fast HTTP reject, no WS needed):
-final tempCall = Call(iceServers: client.iceServers);
+final tempCall = CallSession(iceServers: client.iceServers);
 tempCall.callId = ringParams.callId;
 await tempCall.rejectViaHttp(
   baseUrl: client.baseUrl,
@@ -288,7 +288,7 @@ The SDK uses the same native WebSocket event-based JSON signaling protocol as th
 FiretellClient
 ├── REST API (POST /api/v1/call-center/calls → call_id, call_token, ws_url)
 ├── SSE Stream (GET /stream → real-time workspace events)
-└── Call (per-call instance)
+└── CallSession (one per call)
     ├── Native WebSocket (ws_url, authenticated via call_token)
     └── RTCPeerConnection (flutter_webrtc, Full ICE)
 ```

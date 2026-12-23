@@ -59,7 +59,7 @@ void main() {
 
   test('outbound: offer first, then REST, WebSocket and call.offer', () async {
     await withClient((client) async {
-      final Call call =
+      final CallSession call =
           await client.makeOutboundCall(to: '1002', from: '1001');
       final List<CallState> states = <CallState>[];
       call.onStateChange.listen((event) => states.add(event.state));
@@ -123,7 +123,7 @@ void main() {
 
   test('in-call controls reach the media and the server', () async {
     await withClient((client) async {
-      final Call call = await client.makeOutboundCall(to: '1002', isVideo: true);
+      final CallSession call = await client.makeOutboundCall(to: '1002', isVideo: true);
 
       await call.mute();
       await call.unmute();
@@ -181,7 +181,7 @@ void main() {
       await waitFor(() => server.events('session.connect').isNotEmpty);
 
       expect(rings.single.callerName, 'Alice');
-      final Call call = client.activeCalls['call_2']!;
+      final CallSession call = client.activeCalls['call_2']!;
       expect((call.from, call.to, call.fromName), ('+15550001', '1001', 'Alice'));
 
       server.send('call.offer', data: {
@@ -206,7 +206,7 @@ void main() {
       await withClient((client) async {
         backend.emitSse('call.ring', ring());
         await waitFor(() => server.events('session.connect').isNotEmpty);
-        final Call call = client.activeCalls['call_2']!;
+        final CallSession call = client.activeCalls['call_2']!;
 
         backend.emitSse(event, {'call_id': 'call_2'});
         await waitFor(() => client.activeCalls.isEmpty);
@@ -217,7 +217,7 @@ void main() {
 
   test('hanging up locally forgets the call', () async {
     await withClient((client) async {
-      final Call call = await client.makeOutboundCall(to: '1002');
+      final CallSession call = await client.makeOutboundCall(to: '1002');
       expect(client.activeCalls, {'call_1': call});
 
       await call.hangup();
@@ -245,13 +245,13 @@ void main() {
 
   test('closing an old call keeps a newer one with the same id', () async {
     await withClient((client) async {
-      Future<Call> open() => client.createCallSession(
+      Future<CallSession> open() => client.createCallSession(
             callToken: 'token_2',
             wsUrl: server.url,
             callId: 'call_2',
           );
-      final Call older = await open();
-      final Call newer = await open();
+      final CallSession older = await open();
+      final CallSession newer = await open();
 
       await older.destroy();
       await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -263,7 +263,7 @@ void main() {
       () async {
     backend.webSocketServers = <String>[server.url];
     await withClient((client) async {
-      final Call call = await client.handlePushIncomingCall(
+      final CallSession call = await client.handlePushIncomingCall(
         CallRingParams.fromFcmData(
             const {'call_id': 'call_3', 'call_token': 'token_3'}),
       );
@@ -274,7 +274,7 @@ void main() {
 
   test('sendTransfer uses the WebSocket for an active call', () async {
     await withClient((client) async {
-      final Call call = await client.makeOutboundCall(to: '1002');
+      final CallSession call = await client.makeOutboundCall(to: '1002');
       await client.sendTransfer('call_1', '1003', reason: 'busy');
       await waitFor(() => server.events('call.transfer').isNotEmpty);
       expect(server.events('call.transfer').single['data'],

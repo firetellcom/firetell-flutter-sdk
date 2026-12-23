@@ -6,7 +6,7 @@ import '../data/calls/calls_repository.dart';
 import '../models/call_options.dart';
 import '../models/call_ring_params.dart';
 import 'ice_server_manager.dart';
-import 'session/call.dart';
+import 'session/call_session.dart';
 
 /// Creates calls in both directions and tracks the ones in progress.
 class CallManager {
@@ -27,26 +27,26 @@ class CallManager {
   String defaultWebSocketUrl;
 
   /// Calls in progress by `call_id`.
-  final Map<String, Call> activeCalls = <String, Call>{};
+  final Map<String, CallSession> activeCalls = <String, CallSession>{};
 
   /// The steps of dialing are in [OutboundCall.start].
-  Future<Call> makeOutboundCall({
+  Future<CallSession> makeOutboundCall({
     required String to,
     String? from,
     bool isVideo = false,
   }) async {
-    final OutboundCall call = OutboundCall(
+    final OutboundCall outboundCall = OutboundCall(
       callsRepository: callsRepository,
       iceServers: iceServerManager.iceServers,
       iceServersProvider: iceServerManager.ensureFresh,
       fallbackTokenProvider: () => agentToken,
       options: CallOptions(to: to, from: from ?? '', isVideo: isVideo),
     );
-    await call.start(
+    await outboundCall.start(
       MakeCallPayload(to: to, from: from, isVideo: isVideo),
-      onCreated: () => _track(call),
+      onCreated: () => _track(outboundCall),
     );
-    return call;
+    return outboundCall;
   }
 
   /// The server announced an incoming call: get everything ready to answer.
@@ -65,7 +65,7 @@ class CallManager {
   }
 
   /// Opens the session of a ringing call. It is not answered yet.
-  Future<Call> openIncomingCall(CallRingParams params) {
+  Future<CallSession> openIncomingCall(CallRingParams params) {
     // Refresh TURN credentials while ringing so accept() is fast
     unawaited(iceServerManager.ensureFresh());
     return createCallSession(
@@ -84,7 +84,7 @@ class CallManager {
     );
   }
 
-  Future<Call> createCallSession({
+  Future<CallSession> createCallSession({
     required String callToken,
     required String wsUrl,
     required String callId,
@@ -108,7 +108,7 @@ class CallManager {
 
   /// Transfers over the call's WebSocket, or REST when it is not ours.
   Future<void> transfer(String callId, String target, {String? reason}) async {
-    final Call? call = activeCalls[callId];
+    final CallSession? call = activeCalls[callId];
     if (call != null) {
       await call.transfer(target, reason: reason);
     } else {
@@ -126,14 +126,14 @@ class CallManager {
 
   /// Hangs up every call.
   void closeAll() {
-    for (final Call call in activeCalls.values) {
+    for (final CallSession call in activeCalls.values) {
       unawaited(call.destroy());
     }
     activeCalls.clear();
   }
 
   /// Lists the call in [activeCalls] until it is over, whoever ends it.
-  void _track(Call call) {
+  void _track(CallSession call) {
     final String callId = call.callId!;
     activeCalls[callId] = call;
     call.onStateChange.listen(

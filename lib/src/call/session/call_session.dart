@@ -28,21 +28,21 @@ typedef IceServersProvider = Future<List<Map<String, dynamic>>> Function();
 /// [OutboundCall] and [IncomingCall] add the steps of each direction; this
 /// class owns what both share. Audio and video live in [CallWebrtcService],
 /// the WebSocket in [CallWebSocketService].
-abstract class Call {
+abstract class CallSession {
   /// An incoming call. Apps only need this to answer or reject a call from a
   /// push, before `FiretellClient` exists.
   ///
   /// [iceServersProvider] is asked for fresh servers before media is opened;
   /// [iceServers] is used if it fails. [fallbackTokenProvider] returns the
   /// agent JWT, used to reconnect once the `call_token` has expired.
-  factory Call({
+  factory CallSession({
     required List<Map<String, dynamic>> iceServers,
     IceServersProvider? iceServersProvider,
     String? Function()? fallbackTokenProvider,
     CallOptions options,
   }) = IncomingCall;
 
-  Call._({
+  CallSession._({
     required this.iceServers,
     this.iceServersProvider,
     this.fallbackTokenProvider,
@@ -388,7 +388,7 @@ abstract class Call {
             WsEvents.callTransferred:
         _end(data?['reason'] as String? ?? message.event, data: data);
       case WsEvents.sessionError:
-        developer.log('Call: session.error: $data', name: 'FiretellSDK');
+        developer.log('CallSession: session.error: $data', name: 'FiretellSDK');
         _fail(
           data?['message'] as String? ?? 'Session error',
           sendHangup: false,
@@ -403,7 +403,7 @@ abstract class Call {
     try {
       await _webrtc.setRemoteDescription(description);
     } catch (e) {
-      developer.log('Call: remote SDP refused: $e', name: 'FiretellSDK');
+      developer.log('CallSession: remote SDP refused: $e', name: 'FiretellSDK');
     }
   }
 
@@ -434,7 +434,7 @@ abstract class Call {
       if (servers != null && servers.isNotEmpty) iceServers = servers;
     } catch (e) {
       developer.log(
-        'Call: failed to resolve ICE servers, using cached: $e',
+        'CallSession: failed to resolve ICE servers, using cached: $e',
         name: 'FiretellSDK',
       );
     }

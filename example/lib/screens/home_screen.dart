@@ -220,7 +220,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final callToken = extra['call_token'] as String?;
     if (callToken != null) {
-      final call = Call(iceServers: widget.client.iceServers);
+      final call = CallSession(iceServers: widget.client.iceServers);
       call.callId = callId;
       await call.rejectViaHttp(
         baseUrl: widget.client.baseUrl,
@@ -265,7 +265,7 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  void _navigateToCallScreen(Call call) {
+  void _navigateToCallScreen(CallSession call) {
     if (!mounted) return;
     Navigator.of(context).push(
       MaterialPageRoute(
@@ -281,7 +281,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// This is used when the app is in foreground and the incoming call
   /// arrives via SSE (not push). Push-originated calls use native
   /// CallKit UI instead.
-  void _showIncomingCallDialog(Call call) {
+  void _showIncomingCallDialog(CallSession call) {
     showDialog(
       context: context,
       barrierDismissible: false,

@@ -17,7 +17,7 @@ firetell_flutter_sdk/
 │       ├── call/
 │       │   ├── call_manager.dart           # Active calls, outbound and incoming
 │       │   ├── session/                    # One object per call
-│       │   │   ├── call.dart               # What both directions share: state, actions
+│       │   │   ├── call_session.dart       # What both directions share: state, actions
 │       │   │   ├── outbound_call.dart      # Steps of placing a call
 │       │   │   └── incoming_call.dart      # Steps of answering a call
 │       │   ├── call_webrtc_service.dart    # WebRTC: microphone, SDP, Full ICE
@@ -58,10 +58,10 @@ firetell_flutter_sdk/
 │                                                              │
 │  ┌──────────────┐  ┌───────────────┐  ┌──────────────────┐  │
 │  │  REST Client  │  │  SSE Stream   │  │  Active Calls    │  │
-│  │  (http pkg)   │  │  (http pkg)   │  │  Map<id, Call>   │  │
+│  │  (http pkg)   │  │  (http pkg)   │  │ by call_id       │  │
 │  │               │  │               │  │                  │  │
 │  │ POST /calls   │  │ GET /stream   │  │  ┌────────────┐  │  │
-│  │ → call_token  │  │ → call.ring   │  │  │   Call      │  │  │
+│  │ → call_token  │  │ → call.ring   │  │  │CallSession │  │  │
 │  │ → ws_url      │  │ → call.ended  │  │  │            │  │  │
 │  │               │  │ → agent.state │  │  │  WS + RTC  │  │  │
 │  └──────────────┘  └───────────────┘  │  └────────────┘  │  │
@@ -70,7 +70,7 @@ firetell_flutter_sdk/
 
 Per-Call Architecture:
 ┌───────────────────────────────────────────────────────────────┐
-│                          Call                                  │
+│                          CallSession                          │
 │                                                               │
 │  ┌────────────────────────┐  ┌─────────────────────────────┐  │
 │  │   WebSocketChannel     │  │     RTCPeerConnection       │  │

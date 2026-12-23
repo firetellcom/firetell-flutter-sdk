@@ -1,4 +1,4 @@
-/// Options for creating a new [Call] instance.
+/// Options for creating a new [CallSession] instance.
 class CallOptions {
   const CallOptions({
     this.to = '',

@@ -8,13 +8,13 @@ import '../support/fake_signaling_server.dart';
 import '../support/fake_web_rtc.dart';
 import '../support/test_helpers.dart';
 
-/// How [Call] reacts to server events and user actions.
+/// How [CallSession] reacts to server events and user actions.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late FakeSignalingServer server;
   late FakeWebRtc webRtc;
-  late Call call;
+  late CallSession call;
   late List<({CallState state, String? reason, Map<String, dynamic>? data})>
       events;
 
@@ -23,7 +23,7 @@ void main() {
     server = FakeSignalingServer();
     webRtc = FakeWebRtc()..install();
     await server.start();
-    call = Call(iceServers: const [])..callId = 'call_1';
+    call = CallSession(iceServers: const [])..callId = 'call_1';
     events = [];
     call.onStateChange.listen(events.add);
     await call.connectSignaling(server.url, fakeJwt());
@@ -156,7 +156,7 @@ void main() {
     expect(call.callState, CallState.ended);
 
     final FakeBackend backend = FakeBackend();
-    final Call pushed = Call(iceServers: const [])..callId = 'call_2';
+    final CallSession pushed = CallSession(iceServers: const [])..callId = 'call_2';
     await backend.run(
       () => pushed.rejectViaHttp(baseUrl: 'https://a.b', callToken: 'token_2'),
     );

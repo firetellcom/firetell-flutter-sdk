@@ -8,14 +8,14 @@ import 'package:flutter_callkit_incoming/entities/android_params.dart';
 import 'package:flutter_callkit_incoming/entities/notification_params.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 
-import '../call/session/call.dart';
+import '../call/session/call_session.dart';
 import '../firetell_client.dart';
 import '../models/call_ring_params.dart';
 import '../utils/call_id_mapper.dart';
 
 /// Callback invoked when a push-originated call is successfully connected
 /// and ready for media (after user answers on CallKit / lock screen).
-typedef OnCallConnected = void Function(Call call);
+typedef OnCallConnected = void Function(CallSession call);
 
 /// Callback invoked when a call is declined or ended from the native UI.
 typedef OnCallDeclined = void Function(String callId);
@@ -73,9 +73,9 @@ class CallKitHandler {
   /// answer/decline.
   final Map<String, CallRingParams> _pendingCalls = {};
 
-  /// Active Call instances being set up (prevents duplicate answer handling).
+  /// Active CallSession instances being set up (prevents duplicate answer handling).
   /// Also indexed by **server call ID**.
-  final Map<String, Call> _connectingCalls = {};
+  final Map<String, CallSession> _connectingCalls = {};
 
   StreamSubscription<callkit.CallEvent?>? _callKitSubscription;
 
@@ -277,7 +277,7 @@ class CallKitHandler {
     if (params == null) return;
 
     // Fast HTTP reject using call_token — no WebSocket needed
-    final call = Call(iceServers: client.iceServers);
+    final call = CallSession(iceServers: client.iceServers);
     call.callId = serverCallId;
     await call.rejectViaHttp(
       baseUrl: client.baseUrl,

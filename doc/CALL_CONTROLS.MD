@@ -1,6 +1,6 @@
 # Call Controls
 
-All call control methods are available on the `Call` instance.
+All call control methods are available on the `CallSession` instance.
 
 ## Mute / Unmute
 
@@ -130,7 +130,7 @@ await call.transfer('1002', reason: 'Customer requested billing dept');
 
 ### Transfer via REST API (fallback)
 
-If you don't have an active `Call` instance:
+If you don't have an active `CallSession` instance:
 
 ```dart
 await client.sendTransfer(
