@@ -352,6 +352,7 @@ void main() {
         client.destroy();
         prompt.complete();
         await expectation;
+        await waitFor(() => webRtc.callsTo('streamDispose').isNotEmpty);
         expect(backend.requests, isEmpty);
       });
     });
@@ -372,21 +373,18 @@ void main() {
       });
     });
 
-    test('gives up in time and releases a late microphone', () async {
+    test('waits for the user to answer the microphone prompt', () async {
       SignalingConfig.outboundStepTimeout = const Duration(milliseconds: 200);
       final Completer<void> prompt = Completer<void>();
       webRtc.microphonePrompt = prompt.future;
       await withClient((client) async {
-        await expectLater(
-          client.makeOutboundCall(to: '1002'),
-          throwsA(isA<TimeoutException>()),
-        );
-        expect(webRtc.callsTo('streamDispose'), isEmpty);
+        final Future<CallSession> pending = client.makeOutboundCall(to: '1002');
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        expect(backend.requests, isEmpty);
 
         prompt.complete();
-        await waitFor(() => webRtc.callsTo('streamDispose').isNotEmpty);
-        expect(backend.requests, isEmpty);
-        expect(client.activeCalls, isEmpty);
+        await pending;
+        expect(client.activeCalls, isNotEmpty);
       });
     });
 

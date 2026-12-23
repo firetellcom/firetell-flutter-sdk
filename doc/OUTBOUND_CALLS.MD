@@ -18,8 +18,9 @@ final call = await client.makeOutboundCall(
 4. **WebSocket connect** — Per-call WS is opened using the `call_token` from the REST response
 5. **SDP offer sent** — The gathered SDP is sent via `call.offer` WebSocket event
 
-If the microphone, the REST call or the WebSocket takes more than 30 seconds,
-`makeOutboundCall` throws a `TimeoutException`.
+If creating the SDP offer or opening the WebSocket takes more than 30 seconds,
+`makeOutboundCall` throws a `TimeoutException`. The microphone prompt and the
+REST call have no time limit.
 
 ### Parameters
 

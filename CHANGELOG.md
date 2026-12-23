@@ -18,8 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `CallState.error` is now final: a server `session.error` or a failed media
   connection ends the call and releases the microphone. Close the call screen on
   `error` as well as on `ended`.
-- `makeOutboundCall` throws a `TimeoutException` if a setup step (microphone, REST or
-  WebSocket) takes more than 30 seconds.
+- `makeOutboundCall` throws a `TimeoutException` if creating the SDP offer or
+  opening the WebSocket takes more than 30 seconds.
 - ICE gathering stops as soon as a public address is found, after 2.5 seconds at
   most (was 6), so the callee rings sooner.
 - Audio calls start on the earpiece on Android.

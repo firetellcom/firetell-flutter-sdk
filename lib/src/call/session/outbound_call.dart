@@ -26,9 +26,7 @@ class OutboundCall extends CallSession {
       // 1. Microphone and peer connection
       final List<Map<String, dynamic>> iceServers =
           await _iceServerManager.ensureFresh();
-      await _webrtc
-          .open(iceServers: iceServers, video: isVideo)
-          .timeout(stepTimeout);
+      await _webrtc.open(iceServers: iceServers, video: isVideo);
 
       // 2. Local SDP offer, with its ICE candidates
       final RTCSessionDescription offer =
@@ -37,7 +35,7 @@ class OutboundCall extends CallSession {
 
       // 3. Create the call on the server
       final MakeCallResponse createdCall =
-          await callsRepository.makeCall(payload).timeout(stepTimeout);
+          await callsRepository.makeCall(payload);
       if (_isDestroyed) throw StateError('Call ended while dialing');
       callId = createdCall.callId;
 

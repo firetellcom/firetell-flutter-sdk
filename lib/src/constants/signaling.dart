@@ -17,7 +17,7 @@ class SignalingConfig {
   /// Total reconnect window; must be shorter than server DISCONNECT_GRACE_MS (15s).
   static Duration reconnectWindow = _reconnectWindow;
 
-  /// Max time for each step of placing a call: microphone, REST, WebSocket.
+  /// Max time to create the SDP offer, and to open the WebSocket, of a call.
   static Duration outboundStepTimeout = _outboundStepTimeout;
 
   static Duration reconnectBaseDelay = _reconnectBaseDelay;
