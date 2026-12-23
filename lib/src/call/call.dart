@@ -189,7 +189,7 @@ class Call {
       await _openMedia();
       await _media.setRemoteDescription(offer);
       final RTCSessionDescription answer = await _media.createAnswer();
-      sendWsEvent('call.answer', {'sdp': answer.sdp});
+      _signaling.send('call.answer', {'sdp': answer.sdp});
       active = true;
       _state = CallState.answered;
     } catch (_) {
@@ -203,7 +203,7 @@ class Call {
 
   /// Rejects an incoming call over the WebSocket.
   Future<void> reject() async {
-    if (callId != null) sendWsEvent('call.reject');
+    if (callId != null) _signaling.send('call.reject');
     destroy(sendHangup: false);
   }
 
@@ -245,7 +245,7 @@ class Call {
     if (target.isEmpty) throw ArgumentError('Target is required');
     if (callId == null) return;
 
-    sendWsEvent('call.transfer', {
+    _signaling.send('call.transfer', {
       'target': target,
       if (reason != null) 'reason': reason,
     });
@@ -259,7 +259,7 @@ class Call {
     if (_isDestroyed) return;
     _isDestroyed = true;
 
-    if (sendHangup && active && callId != null) sendWsEvent('call.hangup');
+    if (sendHangup && active && callId != null) _signaling.send('call.hangup');
     active = false;
     _signaling.close();
     _closeMedia();
@@ -285,7 +285,7 @@ class Call {
     _requireActive(muted ? 'mute' : 'unmute');
     _media.setMicrophoneEnabled(!muted);
     isMuted = muted;
-    sendWsEvent('call.mute', {'muted': muted});
+    _signaling.send('call.mute', {'muted': muted});
     _muteController.add(muted);
   }
 
@@ -300,7 +300,7 @@ class Call {
     if (localStream == null) return;
     _media.setCameraEnabled(!off);
     isCameraOff = off;
-    sendWsEvent('call.camera', {'muted': off});
+    _signaling.send('call.camera', {'muted': off});
     _cameraController.add(off);
   }
 
@@ -320,7 +320,7 @@ class Call {
   void sendDTMF(String digit, {int duration = 250}) {
     _requireActive('send DTMF');
     if (callId == null) return;
-    sendWsEvent('call.dtmf', {'digit': digit, 'duration': duration});
+    _signaling.send('call.dtmf', {'digit': digit, 'duration': duration});
   }
 
   /// Puts the call on hold.
@@ -347,7 +347,7 @@ class Call {
   ) async {
     if (callId == null || !_media.isOpen) return;
     final RTCSessionDescription offer = await _media.renegotiate(direction);
-    sendWsEvent(event, {'sdp': offer.sdp});
+    _signaling.send(event, {'sdp': offer.sdp});
     _changeState(nextState);
   }
 
