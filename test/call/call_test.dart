@@ -84,9 +84,9 @@ void main() {
     await waitFor(() => remoteDescriptions().length == 4);
     expect(remoteDescriptions(), [
       {'type': 'offer', 'sdp': 'v=0 held'},
-      {'type': 'answer', 'sdp': 'v=0 unheld'},
-      {'type': 'answer', 'sdp': 'v=0 early'},
-      {'type': 'answer', 'sdp': 'v=0 state'},
+      {'type': 'pranswer', 'sdp': 'v=0 unheld'},
+      {'type': 'pranswer', 'sdp': 'v=0 early'},
+      {'type': 'pranswer', 'sdp': 'v=0 state'},
     ]);
   });
 
@@ -110,14 +110,9 @@ void main() {
     }
   });
 
-  test('camera and session errors keep the call state', () async {
+  test('a camera event keeps the call state', () async {
     await receive('call.camera', {'enabled': false});
     expect(events.last.data, {'event': 'camera', 'enabled': false});
-    await receive('session.error', {'message': 'Bad token'});
-    expect(events.last.state, CallState.error);
-    expect(events.last.reason, 'Bad token');
-    await receive('session.error');
-    expect(events.last.reason, 'Session error');
     expect(call.callState, CallState.none);
   });
 
@@ -125,6 +120,7 @@ void main() {
     'call.ended',
     'call.rejected',
     'call.canceled',
+    'call.transferred',
   ]) {
     test('$event ends the call', () async {
       await receive(event);

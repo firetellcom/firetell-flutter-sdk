@@ -1,0 +1,274 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:firetell_flutter_sdk/firetell_flutter_sdk.dart';
+import 'package:firetell_flutter_sdk/src/constants/signaling.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_backend.dart';
+import '../support/fake_signaling_server.dart';
+import '../support/fake_web_rtc.dart';
+import '../support/test_helpers.dart';
+
+/// What happens to an outbound call before and after the callee answers.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late FakeBackend backend;
+  late FakeSignalingServer server;
+  late FakeWebRtc webRtc;
+  late List<({CallState state, String? reason, Map<String, dynamic>? data})>
+      events;
+
+  setUp(() async {
+    HttpOverrides.global = null; // the binding blocks real sockets
+    SharedPreferences.setMockInitialValues({});
+    SignalingConfig.reset();
+    backend = FakeBackend();
+    server = FakeSignalingServer();
+    webRtc = FakeWebRtc()..install();
+    events = [];
+    await server.start();
+    backend.reply('POST /api/v1/call-center/calls', {
+      'call_id': 'call_1',
+      'call_token': 'token_1',
+      'ws_url': server.url,
+    });
+  });
+
+  tearDown(() async {
+    SignalingConfig.reset();
+    await server.stop();
+    webRtc.uninstall();
+  });
+
+  Future<void> withClient(
+    Future<void> Function(FiretellClient client) body,
+  ) =>
+      backend.run(() async {
+        final FiretellClient client =
+            FiretellClient(jwt: fakeJwt(), domain: 'ws_test.firetell.app');
+        await client.ready;
+        await body(client);
+        client.destroy();
+      });
+
+  Future<void> withCall(
+    Future<void> Function(Call call, FiretellClient client) body,
+  ) =>
+      withClient((FiretellClient client) async {
+        final Call call = await client.makeOutboundCall(to: '1002');
+        call.onStateChange.listen(events.add);
+        await body(call, client);
+      });
+
+  List<CallState> states() => events.map((event) => event.state).toList();
+
+  List<Object?> remoteDescriptions() => webRtc
+      .callsTo('setRemoteDescription')
+      .map((change) => change.arguments['description'])
+      .toList();
+
+  Future<void> expectEnded(FiretellClient client) async {
+    await waitFor(() => client.activeCalls.isEmpty);
+    await waitFor(() => webRtc.callsTo('trackDispose').isNotEmpty ||
+        webRtc.callsTo('streamDispose').isNotEmpty);
+  }
+
+  group('answer', () {
+    test('early media does not replace the real answer', () async {
+      await withCall((call, client) async {
+        server.send('call.sdp', data: {'sdp': 'v=0 early'});
+        await waitFor(() => remoteDescriptions().length == 1);
+        expect(call.callState, CallState.initiated);
+
+        server.send('call.answered', data: {'sdp': 'v=0 answer'});
+        await waitFor(() => remoteDescriptions().length == 2);
+        expect(remoteDescriptions(), [
+          {'type': 'pranswer', 'sdp': 'v=0 early'},
+          {'type': 'answer', 'sdp': 'v=0 answer'},
+        ]);
+      });
+    });
+
+    test('an answer without SDP confirms the early media', () async {
+      await withCall((call, client) async {
+        server.send('call.sdp', data: {'sdp': 'v=0 early'});
+        server.send('call.answered');
+        await waitFor(() => remoteDescriptions().length == 2);
+        expect(remoteDescriptions().last,
+            {'type': 'answer', 'sdp': 'v=0 early'});
+      });
+    });
+
+    test('answered first: active once media connects', () async {
+      await withCall((call, client) async {
+        server.send('call.answered', data: {'sdp': 'v=0 answer'});
+        await waitFor(() => states().contains(CallState.answered));
+        await pumpEventQueue();
+        expect(states(), [CallState.answered]);
+        webRtc.emitIceState('connected');
+        await waitFor(() => states().contains(CallState.active));
+        webRtc.emitIceState('completed');
+        await pumpEventQueue();
+        expect(states(), [CallState.answered, CallState.active]);
+      });
+    });
+
+    test('media connected first: active once answered', () async {
+      await withCall((call, client) async {
+        webRtc.emitIceState('connected');
+        await pumpEventQueue();
+        expect(states(), isEmpty);
+        server.send('call.answered', data: {'sdp': 'v=0 answer'});
+        await waitFor(() => states().contains(CallState.active));
+        expect(states(), [CallState.answered, CallState.active]);
+      });
+    });
+
+    test('call.state cannot make the call active early', () async {
+      await withCall((call, client) async {
+        server.send('call.state', data: {'state': 'answered'});
+        await waitFor(() => events.isNotEmpty);
+        expect(call.callState, CallState.answered);
+
+        webRtc.emitIceState('connected');
+        await pumpEventQueue();
+        expect(call.callState, CallState.answered);
+        server.send('call.answered', data: {'sdp': 'v=0 answer'});
+        await waitFor(() => call.callState == CallState.active);
+        expect(remoteDescriptions(), [
+          {'type': 'answer', 'sdp': 'v=0 answer'},
+        ]);
+      });
+    });
+
+    test('a repeated answer changes nothing', () async {
+      await withCall((call, client) async {
+        webRtc.emitIceState('connected');
+        server.send('call.answered', data: {'sdp': 'v=0 answer'});
+        await waitFor(() => call.callState == CallState.active);
+        server.send('call.answered', data: {'sdp': 'v=0 answer'});
+        server.send('call.camera'); // marks that the answer was handled
+        await waitFor(() => events.length == 3);
+        expect(states(),
+            [CallState.answered, CallState.active, CallState.active]);
+      });
+    });
+
+    test('a refused answer ends the call', () async {
+      webRtc.refusedSdpType = 'answer';
+      await withCall((call, client) async {
+        server.send('call.answered', data: {'sdp': 'v=0 answer'});
+        await expectEnded(client);
+        expect(events.last.state, CallState.error);
+        await waitFor(() => server.events('call.hangup').isNotEmpty);
+      });
+    });
+  });
+
+  group('failure', () {
+    test('a failed media connection ends the call', () async {
+      await withCall((call, client) async {
+        webRtc.emitIceState('disconnected');
+        await pumpEventQueue();
+        expect(call.callState, CallState.initiated); // it may still recover
+
+        webRtc.emitIceState('failed');
+        await expectEnded(client);
+        expect((events.last.state, events.last.reason),
+            (CallState.error, 'Media connection failed'));
+        await waitFor(() => server.events('call.hangup').isNotEmpty);
+      });
+    });
+
+    test('session.error ends the call', () async {
+      await withCall((call, client) async {
+        server.send('session.error', data: {'message': 'Bad token'});
+        await expectEnded(client);
+        expect(states(), [CallState.error]);
+        expect(events.last.reason, 'Bad token');
+      });
+    });
+
+    test('call.transferred ends the call once', () async {
+      await withCall((call, client) async {
+        await call.transfer('1003');
+        server.send('call.transferred');
+        await expectEnded(client);
+        expect(states(), [CallState.ended]);
+      });
+    });
+  });
+
+  group('setup', () {
+    test('a rejected call token fails at once', () async {
+      server.autoConnect = false;
+      await withClient((client) async {
+        final Future<Call> pending = client.makeOutboundCall(to: '1002');
+        final Future<void> expectation = expectLater(
+          pending,
+          throwsA(isA<StateError>()
+              .having((error) => error.message, 'message', 'Bad token')),
+        );
+        await waitFor(() => server.events('session.connect').isNotEmpty);
+        server.send('session.error', data: {'message': 'Bad token'});
+        await expectation;
+        await expectEnded(client);
+      });
+    });
+
+    test('a call canceled while connecting never sends its offer', () async {
+      server.autoConnect = false;
+      await withClient((client) async {
+        final Future<void> expectation = expectLater(
+          client.makeOutboundCall(to: '1002'),
+          throwsStateError,
+        );
+        await waitFor(() => server.events('session.connect').isNotEmpty);
+        await client.activeCalls['call_1']!.hangup();
+        await expectation;
+        await expectEnded(client);
+        expect(server.events('call.offer'), isEmpty);
+      });
+    });
+
+    test('gives up in time and releases a late microphone', () async {
+      SignalingConfig.outboundStepTimeout = const Duration(milliseconds: 200);
+      final Completer<void> prompt = Completer<void>();
+      webRtc.microphonePrompt = prompt.future;
+      await withClient((client) async {
+        await expectLater(
+          client.makeOutboundCall(to: '1002'),
+          throwsA(isA<TimeoutException>()),
+        );
+        expect(webRtc.callsTo('streamDispose'), isEmpty);
+
+        prompt.complete();
+        await waitFor(() => webRtc.callsTo('streamDispose').isNotEmpty);
+        expect(backend.requests, isEmpty);
+        expect(client.activeCalls, isEmpty);
+      });
+    });
+
+    test('does not wait for more candidates than needed', () async {
+      webRtc.completesGathering = false;
+      await withClient((client) async {
+        final Future<Call> pending = client.makeOutboundCall(to: '1002');
+        await waitFor(() => webRtc.callsTo('setLocalDescription').isNotEmpty);
+        await pumpEventQueue();
+        webRtc.emitCandidate('candidate:1 typ host');
+        await pumpEventQueue();
+        expect(webRtc.callsTo('getLocalDescription'), isEmpty);
+
+        webRtc.emitCandidate('candidate:2 typ srflx');
+        await waitFor(
+          () => webRtc.callsTo('getLocalDescription').isNotEmpty,
+          timeout: const Duration(seconds: 1), // well before gathering gives up
+        );
+        await pending;
+      });
+    });
+  });
+}

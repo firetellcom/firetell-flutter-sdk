@@ -5,6 +5,30 @@ All notable changes to the `firetell_flutter_sdk` package will be documented in 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Changed
+
+- Outbound calls become `active` only once the callee has answered **and** media is
+  connected. Until then they stay `answered`.
+- `CallState.error` is now final: a server `session.error` or a failed media
+  connection ends the call and releases the microphone. Close the call screen on
+  `error` as well as on `ended`.
+- `makeOutboundCall` throws a `TimeoutException` if a setup step (microphone, REST or
+  WebSocket) takes more than 30 seconds.
+- ICE gathering stops as soon as a public address is found, after 2.5 seconds at
+  most (was 6), so the callee rings sooner.
+- Audio calls start on the earpiece on Android.
+
+### Fixed
+
+- Early media (`call.sdp`) no longer causes the real answer to be ignored.
+- `call.transferred` ends the call.
+- Ended calls and calls that failed to connect are removed from
+  `FiretellClient.activeCalls` without waiting for the server.
+- A rejected `call_token` fails at once instead of timing out.
+- The microphone is released if the call ends while it is still being opened.
+
 ## [1.2.0] - 2026-10-07
 
 ### Added

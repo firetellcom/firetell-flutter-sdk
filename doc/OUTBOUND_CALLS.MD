@@ -13,10 +13,13 @@ final call = await client.makeOutboundCall(
 ### What happens internally
 
 1. **WebRTC setup** — `getUserMedia()` acquires the microphone
-2. **Full ICE gathering** — SDP offer is created and ICE candidates are gathered to completion
+2. **Full ICE gathering** — SDP offer is created and ICE candidates are gathered, until a public address is found (2.5 seconds at most)
 3. **REST API call** — `POST /api/v1/call-center/calls` with the destination number
 4. **WebSocket connect** — Per-call WS is opened using the `call_token` from the REST response
 5. **SDP offer sent** — The gathered SDP is sent via `call.offer` WebSocket event
+
+If the microphone, the REST call or the WebSocket takes more than 30 seconds,
+`makeOutboundCall` throws a `TimeoutException`.
 
 ### Parameters
 
@@ -52,6 +55,11 @@ call.onStateChange.listen((event) {
   }
 });
 ```
+
+`answered` means the callee picked up; `active` follows as soon as audio can flow.
+
+Both `ended` and `error` are final: the call is over and its microphone and
+connections are released. Close the call screen on either one.
 
 ## Call State Machine
 

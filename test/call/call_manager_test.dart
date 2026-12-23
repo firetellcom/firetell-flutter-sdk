@@ -86,7 +86,9 @@ void main() {
 
       server.send('call.answered', data: {'sdp': 'v=0 answer'});
       await waitFor(() => states.contains(CallState.answered));
-      expect(call.callState, CallState.active);
+      expect(call.callState, CallState.answered);
+      webRtc.emitIceState('connected');
+      await waitFor(() => states.contains(CallState.active));
       await waitFor(
           () => webRtc.callsTo('setRemoteDescription').isNotEmpty);
       expect(

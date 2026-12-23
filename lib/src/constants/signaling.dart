@@ -17,6 +17,9 @@ class SignalingConfig {
   /// Total reconnect window; must be shorter than server DISCONNECT_GRACE_MS (15s).
   static Duration reconnectWindow = _reconnectWindow;
 
+  /// Max time for each step of placing a call: microphone, REST, WebSocket.
+  static Duration outboundStepTimeout = _outboundStepTimeout;
+
   static Duration reconnectBaseDelay = _reconnectBaseDelay;
   static Duration reconnectMaxDelay = _reconnectMaxDelay;
 
@@ -30,6 +33,7 @@ class SignalingConfig {
   static const _pingInterval = Duration(seconds: 25);
   static const _idleTimeout = Duration(seconds: 60);
   static const _reconnectWindow = Duration(seconds: 14);
+  static const _outboundStepTimeout = Duration(seconds: 30);
   static const _reconnectBaseDelay = Duration(milliseconds: 500);
   static const _reconnectMaxDelay = Duration(seconds: 4);
 
@@ -39,6 +43,7 @@ class SignalingConfig {
     pingInterval = _pingInterval;
     idleTimeout = _idleTimeout;
     reconnectWindow = _reconnectWindow;
+    outboundStepTimeout = _outboundStepTimeout;
     reconnectBaseDelay = _reconnectBaseDelay;
     reconnectMaxDelay = _reconnectMaxDelay;
   }

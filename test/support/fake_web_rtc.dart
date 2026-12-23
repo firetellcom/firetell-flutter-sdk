@@ -12,6 +12,15 @@ class FakeWebRtc {
   /// Makes `getUserMedia` fail, as when the microphone is denied.
   bool denyMicrophone = false;
 
+  /// Makes `getUserMedia` wait, as while the permission dialog is open.
+  Future<void>? microphonePrompt;
+
+  /// SDP type for which `setRemoteDescription` fails.
+  String? refusedSdpType;
+
+  /// Whether ICE gathering reports completion.
+  bool completesGathering = true;
+
   MockStreamHandlerEventSink? _peerEvents;
   String _localType = 'offer';
 
@@ -38,6 +47,18 @@ class FakeWebRtc {
   void uninstall() => _messenger.setMockMethodCallHandler(_methods, null);
 
   void emitPeerEvent(Map<String, dynamic> event) => _peerEvents?.success(event);
+
+  void emitIceState(String state) =>
+      emitPeerEvent({'event': 'iceConnectionState', 'state': state});
+
+  void emitCandidate(String candidate) => emitPeerEvent({
+        'event': 'onCandidate',
+        'candidate': {
+          'candidate': candidate,
+          'sdpMid': '0',
+          'sdpMLineIndex': 0,
+        },
+      });
 
   void emitRemoteTrack() => emitPeerEvent({
         'event': 'onTrack',
@@ -87,6 +108,7 @@ class FakeWebRtc {
       case 'createPeerConnection':
         return {'peerConnectionId': _peerConnectionId};
       case 'getUserMedia':
+        await microphonePrompt;
         if (denyMicrophone) throw PlatformException(code: 'denied');
         final bool hasVideo = call.arguments['constraints']['video'] == true;
         return {
@@ -111,7 +133,12 @@ class FakeWebRtc {
       case 'createOffer' || 'createAnswer':
         _localType = call.method == 'createOffer' ? 'offer' : 'answer';
         return {'type': _localType, 'sdp': 'v=0 initial'};
+      case 'setRemoteDescription':
+        final String type = call.arguments['description']['type'] as String;
+        if (type == refusedSdpType) throw PlatformException(code: 'refused');
+        return null;
       case 'setLocalDescription':
+        if (!completesGathering) return null;
         Future<void>.delayed(
           const Duration(milliseconds: 20),
           () => emitPeerEvent(

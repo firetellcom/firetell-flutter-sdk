@@ -102,8 +102,22 @@ class Call {
 
   CallState _state = CallState.none;
   bool _isDestroyed = false;
+  bool _isOutbound = false;
+  bool _hasRemoteAnswered = false;
+  bool _isMediaConnected = false;
 
-  final CallMedia _media = CallMedia();
+  /// Outbound only: the last SDP received before the callee answered.
+  RTCSessionDescription? _earlyDescription;
+
+  bool get _isAwaitingAnswer => _isOutbound && !_hasRemoteAnswered;
+
+  late final CallMedia _media = CallMedia(
+    onConnected: () {
+      _isMediaConnected = true;
+      _activateIfReady();
+    },
+    onFailed: () => _fail('Media connection failed'),
+  );
   late final CallSignaling _signaling = CallSignaling(
     readCallId: () => callId,
     readFallbackToken: () => fallbackTokenProvider?.call(),
@@ -162,6 +176,7 @@ class Call {
   /// Opens the microphone and returns the full SDP offer of an outbound call.
   Future<RTCSessionDescription> prepareOffer() async {
     active = true;
+    _isOutbound = true;
     _state = CallState.initiated;
     await _openMedia();
     return _media.createOffer();
@@ -230,6 +245,11 @@ class Call {
     }
     destroy(sendHangup: false);
   }
+
+  /// Cancels an outbound call that failed before the callee was rung.
+  ///
+  /// Used by the SDK while dialing. Apps end a call with [hangup].
+  Future<void> cancelOutboundCall() => destroy(sendHangup: false);
 
   /// Hangs up.
   Future<void> hangup() async {
@@ -360,7 +380,9 @@ class Call {
   void _handleMessage(WsEventMessage message) {
     final Map<String, dynamic>? data = message.data;
     final RTCSessionDescription? description = message.sessionDescription;
-    if (description != null) _media.setRemoteDescription(description);
+    if (description != null && message.event != 'call.answered') {
+      _applyRemoteDescription(description);
+    }
 
     switch (message.event) {
       case 'call.offer':
@@ -368,31 +390,87 @@ class Call {
         _updateCaller(data ?? const {}, description);
         _changeState(CallState.ringing, data: data);
       case 'call.answered':
-        active = true;
-        _state = CallState.active;
-        _emit(CallState.answered, data: data);
+        _handleAnswered(description, data);
       case 'call.held':
         _changeState(CallState.onHold, data: data);
       case 'call.unheld':
         _changeState(CallState.active, data: data);
       case 'call.state':
-        final Object? state = data?['state'];
-        _changeState(
-          state == null ? _state : CallState.fromServer('$state'),
-          data: data,
-        );
+        final Object? serverState = data?['state'];
+        final CallState state =
+            serverState == null ? _state : CallState.fromServer('$serverState');
+        final bool isTooEarly = state == CallState.active &&
+            _isOutbound &&
+            !(_hasRemoteAnswered && _isMediaConnected);
+        _changeState(isTooEarly ? CallState.answered : state, data: data);
       case 'call.camera':
         // The other party turned their camera on or off
         final bool enabled = data?['enabled'] != false;
         _emit(_state, data: {'event': 'camera', 'enabled': enabled});
-      case 'call.ended' || 'call.rejected' || 'call.canceled':
+      case 'call.ended' ||
+            'call.rejected' ||
+            'call.canceled' ||
+            'call.transferred':
         _end(data?['reason'] as String? ?? message.event, data: data);
       case 'session.error':
         developer.log('Call: session.error: $data', name: 'FiretellSDK');
-        _emit(
-          CallState.error,
-          reason: data?['message'] as String? ?? 'Session error',
+        _fail(
+          data?['message'] as String? ?? 'Session error',
+          sendHangup: false,
         );
+    }
+  }
+
+  Future<void> _applyRemoteDescription(RTCSessionDescription received) async {
+    RTCSessionDescription description = received;
+    if (_isAwaitingAnswer && received.type != 'offer') {
+      // Early media: provisional, or the real answer would be ignored later
+      description = RTCSessionDescription(received.sdp, 'pranswer');
+      _earlyDescription = description;
+    }
+    try {
+      await _media.setRemoteDescription(description);
+    } catch (e) {
+      developer.log('Call: remote SDP refused: $e', name: 'FiretellSDK');
+    }
+  }
+
+  Future<void> _handleAnswered(
+    RTCSessionDescription? description,
+    Map<String, dynamic>? data,
+  ) async {
+    if (!_isAwaitingAnswer) {
+      if (description != null) unawaited(_applyRemoteDescription(description));
+      if (_isOutbound) return; // repeated answer
+      active = true;
+      _state = CallState.active;
+      _emit(CallState.answered, data: data);
+      return;
+    }
+
+    _hasRemoteAnswered = true;
+    _changeState(CallState.answered, data: data);
+
+    // Without its own SDP, the answer confirms the early media
+    final String? answer = description?.sdp ?? _earlyDescription?.sdp;
+    try {
+      if (answer != null) {
+        await _media
+            .setRemoteDescription(RTCSessionDescription(answer, 'answer'));
+      }
+      _activateIfReady();
+    } catch (e) {
+      developer.log('Call: answer refused: $e', name: 'FiretellSDK');
+      _fail('Failed to apply the answer');
+    }
+  }
+
+  /// An outbound call is active once it is answered and audio can flow.
+  void _activateIfReady() {
+    if (_hasRemoteAnswered &&
+        _isMediaConnected &&
+        _state == CallState.answered) {
+      _changeState(CallState.active);
     }
   }
 
@@ -435,6 +513,7 @@ class Call {
   void _closeMedia() {
     isMuted = false;
     isCameraOff = false;
+    _isMediaConnected = false;
     if (isSpeakerOn) {
       isSpeakerOn = false;
       Helper.setSpeakerphoneOn(false).catchError((Object _) {});
@@ -443,8 +522,16 @@ class Call {
   }
 
   void _end(String reason, {Map<String, dynamic>? data}) {
-    _changeState(CallState.ended, reason: reason, data: data);
+    if (_state != CallState.ended) {
+      _changeState(CallState.ended, reason: reason, data: data);
+    }
     destroy(sendHangup: false);
+  }
+
+  void _fail(String reason, {bool sendHangup = true}) {
+    if (_isDestroyed) return;
+    _changeState(CallState.error, reason: reason);
+    destroy(sendHangup: sendHangup);
   }
 
   void _changeState(

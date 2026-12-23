@@ -58,6 +58,9 @@ class CallSignaling {
   DateTime _reconnectStartedAt = DateTime.fromMillisecondsSinceEpoch(0);
   DateTime _lastMessageAt = DateTime.fromMillisecondsSinceEpoch(0);
   Timer? _reconnectTimer;
+
+  /// Fails the connection attempt in progress; no effect once it is over.
+  void Function(Object error)? _failPendingConnection;
   Timer? _pingTimer;
   final List<WsEventMessage> _outbox = <WsEventMessage>[];
 
@@ -96,6 +99,7 @@ class CallSignaling {
     _isReconnecting = false;
     _isReady = false;
     _outbox.clear();
+    _failPendingConnection?.call(StateError('Call ended while connecting'));
     final WebSocketChannel? channel = _channel;
     if (channel != null) _detachChannel(channel, 1000);
   }
@@ -113,6 +117,8 @@ class CallSignaling {
     if (url == null) throw StateError('Missing signaling ws_url');
 
     final Completer<void> authenticated = Completer<void>();
+    // It may fail before anyone awaits it
+    authenticated.future.ignore();
     final WebSocketChannel channel = WebSocketChannel.connect(Uri.parse(url));
     _channel = channel;
     Timer? authTimer;
@@ -121,6 +127,8 @@ class CallSignaling {
       authTimer?.cancel();
       if (!authenticated.isCompleted) authenticated.completeError(error);
     }
+
+    _failPendingConnection = fail;
 
     void startAuthTimer() {
       authTimer ??= Timer(SignalingConfig.authTimeout, () {
@@ -159,6 +167,9 @@ class CallSignaling {
           _detachChannel(channel);
           fail(StateError('session.error during reconnect'));
         } else {
+          if (message.event == 'session.error') {
+            fail(StateError('${message.data?['message'] ?? 'Session error'}'));
+          }
           onMessage(message);
         }
       },
@@ -177,7 +188,7 @@ class CallSignaling {
     );
 
     try {
-      await channel.ready;
+      await Future.any<void>([channel.ready, authenticated.future]);
     } catch (e) {
       if (identical(_channel, channel)) _detachChannel(channel);
       fail(e);

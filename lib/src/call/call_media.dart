@@ -1,16 +1,21 @@
 import 'dart:async';
-import 'dart:developer' as developer;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../constants/ice_servers.dart';
 
 /// The WebRTC side of one call: microphone, camera, peer connection and SDP.
 class CallMedia {
-  static const Duration _iceGatheringTimeout = Duration(seconds: 6);
+  CallMedia({required this.onConnected, required this.onFailed});
 
-  /// After this long, an SDP with a public (srflx/relay) address is enough.
-  static const Duration _iceGatheringGoodEnough = Duration(seconds: 3);
+  static const Duration _iceGatheringTimeout = Duration(milliseconds: 2500);
+
+  /// Audio can flow in both directions.
+  final void Function() onConnected;
+
+  /// The media connection failed and will not recover.
+  final void Function() onFailed;
 
   final StreamController<MediaStream?> _localStreamController =
       StreamController<MediaStream?>.broadcast();
@@ -23,6 +28,7 @@ class CallMedia {
   MediaStream? _localStream;
   MediaStream? _remoteStream;
   String? _remoteSetupRole;
+  bool _isDisposed = false;
 
   Stream<MediaStream?> get onLocalStream => _localStreamController.stream;
   Stream<MediaStream?> get onRemoteStream => _remoteStreamController.stream;
@@ -41,18 +47,45 @@ class CallMedia {
       'iceServers': iceServers.isNotEmpty ? iceServers : defaultIceServers,
       'sdpSemantics': 'unified-plan',
     });
+    if (_isDisposed) {
+      unawaited(peerConnection.close());
+      throw StateError('Call ended while opening media');
+    }
     _peerConnection = peerConnection;
 
     peerConnection.onIceConnectionState = (RTCIceConnectionState state) {
       _emit(_iceStateController, state.toString());
+      switch (state) {
+        case RTCIceConnectionState.RTCIceConnectionStateConnected ||
+              RTCIceConnectionState.RTCIceConnectionStateCompleted:
+          onConnected();
+        case RTCIceConnectionState.RTCIceConnectionStateFailed:
+          onFailed();
+        default:
+          // "Disconnected" often recovers by itself, unlike "failed"
+          break;
+      }
+    };
+    peerConnection.onConnectionState = (RTCPeerConnectionState state) {
+      if (state == RTCPeerConnectionState.RTCPeerConnectionStateFailed) {
+        onFailed();
+      }
     };
     peerConnection.onTrack = _handleRemoteTrack;
 
     final MediaStream localStream = await navigator.mediaDevices
         .getUserMedia({'audio': true, 'video': video});
+    if (!identical(_peerConnection, peerConnection)) {
+      _releaseStream(localStream);
+      throw StateError('Call ended while opening media');
+    }
     _localStream = localStream;
+    // Android may start on the loudspeaker
+    if (!video && defaultTargetPlatform == TargetPlatform.android) {
+      Helper.setSpeakerphoneOn(false).catchError((Object _) {});
+    }
     for (final MediaStreamTrack track in localStream.getTracks()) {
-      await _peerConnection!.addTrack(track, localStream);
+      await peerConnection.addTrack(track, localStream);
     }
     _emit(_localStreamController, localStream);
   }
@@ -103,7 +136,7 @@ class CallMedia {
     return createOffer();
   }
 
-  /// Applies the other party's SDP. Failures are logged, not thrown.
+  /// Applies the other party's SDP. Throws when it is refused.
   Future<void> setRemoteDescription(RTCSessionDescription description) async {
     final RTCPeerConnection? peerConnection = _peerConnection;
     if (peerConnection == null) return;
@@ -113,19 +146,12 @@ class CallMedia {
             RTCSignalingState.RTCSignalingStateStable) {
       return;
     }
-    try {
-      await peerConnection.setRemoteDescription(
-        RTCSessionDescription(
-          _keepSetupRole(description.sdp ?? ''),
-          description.type,
-        ),
-      );
-    } catch (e) {
-      developer.log(
-        'CallMedia: setRemoteDescription error: $e',
-        name: 'FiretellSDK',
-      );
-    }
+    await peerConnection.setRemoteDescription(
+      RTCSessionDescription(
+        _keepSetupRole(description.sdp ?? ''),
+        description.type,
+      ),
+    );
   }
 
   /// Keeps the DTLS role agreed first: changing it on renegotiation fails
@@ -141,7 +167,8 @@ class CallMedia {
   }
 
   /// Firetell's media server requires Full ICE (not Trickle ICE), so the SDP
-  /// is only sent once the candidates are in it.
+  /// is only sent once the candidates are in it: when gathering completes, a
+  /// public (srflx) address is found, or time is up.
   Future<RTCSessionDescription> _waitForIceCandidates(
     RTCPeerConnection peerConnection,
   ) async {
@@ -159,21 +186,16 @@ class CallMedia {
 
     peerConnection.onIceCandidate = (RTCIceCandidate candidate) {
       // An empty candidate signals the end of gathering
-      if (candidate.candidate?.isEmpty ?? true) finish();
+      final String text = candidate.candidate ?? '';
+      if (text.isEmpty || text.contains('typ srflx')) finish();
     };
     peerConnection.onIceGatheringState = (RTCIceGatheringState state) {
       if (state == RTCIceGatheringState.RTCIceGatheringStateComplete) finish();
     };
     final Timer timeoutTimer = Timer(_iceGatheringTimeout, finish);
-    final Timer goodEnoughTimer = Timer(_iceGatheringGoodEnough, () async {
-      final String sdp =
-          (await peerConnection.getLocalDescription())?.sdp ?? '';
-      if (sdp.contains('typ srflx') || sdp.contains('typ relay')) finish();
-    });
 
     await gathered.future;
     timeoutTimer.cancel();
-    goodEnoughTimer.cancel();
     peerConnection.onIceCandidate = null;
     peerConnection.onIceGatheringState = null;
 
@@ -219,6 +241,7 @@ class CallMedia {
       peerConnection
         ..onIceCandidate = null
         ..onIceConnectionState = null
+        ..onConnectionState = null
         ..onIceGatheringState = null
         ..onTrack = null
         ..close();
@@ -227,10 +250,7 @@ class CallMedia {
     final MediaStream? localStream = _localStream;
     _localStream = null;
     if (localStream != null) {
-      for (final MediaStreamTrack track in localStream.getTracks()) {
-        track.stop();
-      }
-      localStream.dispose();
+      _releaseStream(localStream);
       _emit(_localStreamController, null);
     }
 
@@ -240,8 +260,16 @@ class CallMedia {
     }
   }
 
+  void _releaseStream(MediaStream stream) {
+    for (final MediaStreamTrack track in stream.getTracks()) {
+      track.stop();
+    }
+    stream.dispose();
+  }
+
   /// Releases everything, including the streams.
   void dispose() {
+    _isDisposed = true;
     close();
     _localStreamController.close();
     _remoteStreamController.close();

@@ -3,6 +3,7 @@ import 'dart:developer' as developer;
 
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
+import '../constants/signaling.dart';
 import '../data/calls/calls_model.dart';
 import '../data/calls/calls_repository.dart';
 import '../models/call_options.dart';
@@ -39,21 +40,27 @@ class CallManager {
     final CallOptions callOptions =
         CallOptions(to: to, from: from ?? '', isVideo: isVideo);
     final Call call = _buildCallObject(callOptions);
+    final Duration stepTimeout = SignalingConfig.outboundStepTimeout;
 
     try {
-      // Setup WebRTC and gather Full ICE SDP
-      final RTCSessionDescription offer = await call.prepareOffer();
+      // 1. Microphone and SDP offer, with its ICE candidates
+      final RTCSessionDescription offer =
+          await call.prepareOffer().timeout(stepTimeout);
 
-      final MakeCallResponse response = await callsRepository.makeCall(
-        MakeCallPayload(to: to, from: from, isVideo: isVideo),
-      );
+      // 2. Create the call on the server
+      final MakeCallResponse response = await callsRepository
+          .makeCall(MakeCallPayload(to: to, from: from, isVideo: isVideo))
+          .timeout(stepTimeout);
       _track(response.callId, call);
 
-      await call.connectSignaling(response.wsUrl, response.callToken);
+      // 3. Join its signaling and send the offer: the callee starts ringing
+      await call
+          .connectSignaling(response.wsUrl, response.callToken)
+          .timeout(stepTimeout);
       call.sendWsEvent('call.offer', {'sdp': offer.sdp});
       return call;
     } catch (_) {
-      unawaited(call.destroy(sendHangup: false));
+      unawaited(call.cancelOutboundCall());
       rethrow;
     }
   }
