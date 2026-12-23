@@ -13,17 +13,17 @@ import 'ice_server_manager.dart';
 /// Creates calls in both directions and tracks the ones in progress.
 class CallManager {
   CallManager({
-    required CallsApi callsApi,
-    required IceServerManager iceServerManager,
-    required String? Function() fallbackTokenProvider,
+    required this.callsApi,
+    required this.iceServerManager,
+    required this.agentToken,
     required this.defaultWebSocketUrl,
-  })  : _callsApi = callsApi,
-        _iceServerManager = iceServerManager,
-        _fallbackTokenProvider = fallbackTokenProvider;
+  });
 
-  final CallsApi _callsApi;
-  final IceServerManager _iceServerManager;
-  final String? Function() _fallbackTokenProvider;
+  final CallsApi callsApi;
+  final IceServerManager iceServerManager;
+
+  /// Agent JWT, used to reconnect a call whose `call_token` has expired.
+  final String agentToken;
 
   /// Signaling URL for incoming calls that do not carry their own.
   String defaultWebSocketUrl;
@@ -36,16 +36,16 @@ class CallManager {
     String? from,
     bool isVideo = false,
   }) async {
-    final Call call = _createCall(
-      CallOptions(to: to, from: from ?? '', isVideo: isVideo),
-    );
+    final CallOptions callOptions =
+        CallOptions(to: to, from: from ?? '', isVideo: isVideo);
+    final Call call = _buildCallObject(callOptions);
 
     try {
       // Setup WebRTC and gather Full ICE SDP
       final RTCSessionDescription offer = await call.prepareOffer();
 
       final MakeCallResponse response =
-          await _callsApi.makeCall(to, from: from, isVideo: isVideo);
+          await callsApi.makeCall(to, from: from, isVideo: isVideo);
       call.callId = response.callId;
       activeCalls[response.callId] = call;
 
@@ -61,7 +61,7 @@ class CallManager {
   /// The server announced an incoming call: get everything ready to answer.
   void handleRing(CallRingParams params) {
     if (params.callToken.isEmpty) {
-      unawaited(_iceServerManager.ensureFresh());
+      unawaited(iceServerManager.ensureFresh());
       return;
     }
     openIncomingCall(params).then<void>(
@@ -76,7 +76,7 @@ class CallManager {
   /// Opens the session of a ringing call. It is not answered yet.
   Future<Call> openIncomingCall(CallRingParams params) {
     // Refresh TURN credentials while ringing so accept() is fast
-    unawaited(_iceServerManager.ensureFresh());
+    unawaited(iceServerManager.ensureFresh());
     return createCallSession(
       callToken: params.callToken,
       wsUrl: params.wsUrl ?? defaultWebSocketUrl,
@@ -99,7 +99,7 @@ class CallManager {
     required String callId,
     required CallOptions options,
   }) async {
-    final Call call = _createCall(options)..callId = callId;
+    final Call call = _buildCallObject(options)..callId = callId;
     activeCalls[callId] = call;
     await call.connectSignaling(wsUrl, callToken);
     return call;
@@ -111,7 +111,7 @@ class CallManager {
     if (call != null) {
       await call.transfer(target, reason: reason);
     } else {
-      await _callsApi.transfer(callId, target, reason: reason);
+      await callsApi.transfer(callId, target, reason: reason);
     }
   }
 
@@ -128,10 +128,11 @@ class CallManager {
     activeCalls.clear();
   }
 
-  Call _createCall(CallOptions options) => Call(
-        iceServers: _iceServerManager.iceServers,
-        iceServersProvider: _iceServerManager.ensureFresh,
-        fallbackTokenProvider: _fallbackTokenProvider,
+  /// Only builds the object; nothing is dialed or connected yet.
+  Call _buildCallObject(CallOptions options) => Call(
+        iceServers: iceServerManager.iceServers,
+        iceServersProvider: iceServerManager.ensureFresh,
+        fallbackTokenProvider: () => agentToken,
         options: options,
       );
 }

@@ -172,7 +172,7 @@ class FiretellClient {
   late final CallManager _callManager = CallManager(
     callsApi: _callsApi,
     iceServerManager: _iceServerManager,
-    fallbackTokenProvider: () => _jwt.isEmpty ? null : _jwt,
+    agentToken: _jwt,
     defaultWebSocketUrl:
         'wss://${_baseUrl.replaceFirst(RegExp(r'^https?://'), '')}/ws',
   );
