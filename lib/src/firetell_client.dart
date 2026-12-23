@@ -4,6 +4,9 @@ import 'dart:developer' as developer;
 
 import 'package:http/http.dart' as http;
 
+import 'api/api_client.dart';
+import 'api/calls_api.dart';
+import 'api/conversations_api.dart';
 import 'call/call.dart';
 import 'call/ice_server_cache.dart';
 import 'constants/api_endpoints.dart';
@@ -206,6 +209,11 @@ class FiretellClient {
   Future<bool>? _iceRefreshFuture;
   bool _metadataLoaded = false;
 
+  late final ApiClient _apiClient =
+      ApiClient(baseUrl: _baseUrl, readToken: () => _jwt);
+  late final CallsApi _callsApi = CallsApi(_apiClient);
+  late final ConversationsApi _conversationsApi = ConversationsApi(_apiClient);
+
   // ─── Initialization ────────────────────────────────────────────────
 
   String _validateDomain(String domain) {
@@ -220,17 +228,8 @@ class FiretellClient {
 
   Future<void> _fetchWorkspaceMetadata() async {
     try {
-      final uri = Uri.parse('$_baseUrl${ApiEndpoints.workspaceMetadata}');
-      final response = await http.get(uri, headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $_jwt',
-      });
-
-      if (response.statusCode != 200) {
-        throw Exception('HTTP ${response.statusCode}: ${response.body}');
-      }
-
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final Map<String, dynamic> data =
+          await _apiClient.get(ApiEndpoints.workspaceMetadata);
       _wsServers = (data['ws_servers'] as List<dynamic>?)
               ?.map((e) => e.toString())
               .toList() ??
@@ -588,33 +587,8 @@ class FiretellClient {
     String to, {
     String? from,
     bool isVideo = false,
-  }) async {
-    final uri = Uri.parse('$_baseUrl${ApiEndpoints.makeCall}');
-    final response = await http.post(
-      uri,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $_jwt',
-      },
-      body: jsonEncode({
-        'to': to,
-        if (from != null) 'from': from,
-        'type': isVideo ? 'video' : 'audio',
-      }),
-    );
-
-    if (response.statusCode != 200 && response.statusCode != 201) {
-      final errData = _tryParseJson(response.body);
-      throw Exception(
-        errData?['message'] ??
-            'HTTP ${response.statusCode}: Failed to make call',
-      );
-    }
-
-    return MakeCallResponse.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
-  }
+  }) =>
+      _callsApi.makeCall(to, from: from, isVideo: isVideo);
 
   /// Fetch phone numbers (DIDs) accessible by the authenticated agent/team.
   ///
@@ -626,38 +600,17 @@ class FiretellClient {
     int page = 1,
     int limit = 100,
   }) async {
-    final res = await getPhoneNumbersResponse(page: page, limit: limit);
-    return res.data;
+    final PhoneNumbersResponse response =
+        await getPhoneNumbersResponse(page: page, limit: limit);
+    return response.data;
   }
 
   /// Fetch paginated phone numbers response including metadata.
   Future<PhoneNumbersResponse> getPhoneNumbersResponse({
     int page = 1,
     int limit = 100,
-  }) async {
-    final uri = Uri.parse(
-      '$_baseUrl${ApiEndpoints.phoneNumbers}?page=$page&limit=$limit',
-    );
-    final response = await http.get(
-      uri,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $_jwt',
-      },
-    );
-
-    if (response.statusCode != 200) {
-      final errData = _tryParseJson(response.body);
-      throw Exception(
-        errData?['message'] ??
-            'HTTP ${response.statusCode}: Failed to fetch phone numbers',
-      );
-    }
-
-    return PhoneNumbersResponse.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
-  }
+  }) =>
+      _callsApi.getPhoneNumbers(page: page, limit: limit);
 
   // ─── Call Center SMS Conversations ─────────────────────────────────
 
@@ -666,96 +619,22 @@ class FiretellClient {
   /// Calls `GET /api/v1/call-center/conversations` using the agent's JWT.
   Future<ConversationsResponse> getConversations([
     ListConversationsQuery? query,
-  ]) async {
-    final qs = query?.toQueryParams();
-    final uri = Uri.parse('$_baseUrl${ApiEndpoints.conversations}').replace(
-      queryParameters: qs != null && qs.isNotEmpty ? qs : null,
-    );
-
-    final response = await http.get(
-      uri,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $_jwt',
-      },
-    );
-
-    if (response.statusCode != 200) {
-      final errData = _tryParseJson(response.body);
-      throw Exception(
-        errData?['message'] ??
-            'HTTP ${response.statusCode}: Failed to fetch conversations',
-      );
-    }
-
-    return ConversationsResponse.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
-  }
+  ]) =>
+      _conversationsApi.getConversations(query);
 
   /// Get details of a single conversation thread.
   ///
   /// Calls `GET /api/v1/call-center/conversations/:id` using the agent's JWT.
-  Future<Conversation> getConversation(String conversationId) async {
-    final uri = Uri.parse(
-      '$_baseUrl${ApiEndpoints.conversationDetails(conversationId)}',
-    );
-    final response = await http.get(
-      uri,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $_jwt',
-      },
-    );
-
-    if (response.statusCode != 200) {
-      final errData = _tryParseJson(response.body);
-      throw Exception(
-        errData?['message'] ??
-            'HTTP ${response.statusCode}: Failed to fetch conversation',
-      );
-    }
-
-    return Conversation.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
-  }
+  Future<Conversation> getConversation(String conversationId) =>
+      _conversationsApi.getConversation(conversationId);
 
   /// Start a new conversation thread or send initial outbound SMS to a client.
   ///
   /// Calls `POST /api/v1/call-center/conversations` using the agent's JWT.
   Future<StartConversationResponse> startConversation(
     StartConversationPayload payload,
-  ) async {
-    final target = payload.clientNumber.isNotEmpty
-        ? payload.clientNumber
-        : (payload.to ?? '');
-    if (target.isEmpty) {
-      throw ArgumentError('clientNumber is required to start a conversation');
-    }
-
-    final uri = Uri.parse('$_baseUrl${ApiEndpoints.conversations}');
-    final response = await http.post(
-      uri,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $_jwt',
-      },
-      body: jsonEncode(payload.toJson()),
-    );
-
-    if (response.statusCode != 200 && response.statusCode != 201) {
-      final errData = _tryParseJson(response.body);
-      throw Exception(
-        errData?['message'] ??
-            'HTTP ${response.statusCode}: Failed to start conversation',
-      );
-    }
-
-    return StartConversationResponse.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
-  }
+  ) =>
+      _conversationsApi.startConversation(payload);
 
   /// Update conversation thread metadata (assign agent, assign team, status open/closed).
   ///
@@ -763,61 +642,16 @@ class FiretellClient {
   Future<Conversation> updateConversation(
     String conversationId,
     UpdateConversationPayload payload,
-  ) async {
-    final uri = Uri.parse(
-      '$_baseUrl${ApiEndpoints.conversationDetails(conversationId)}',
-    );
-    final response = await http.patch(
-      uri,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $_jwt',
-      },
-      body: jsonEncode(payload.toJson()),
-    );
-
-    if (response.statusCode != 200) {
-      final errData = _tryParseJson(response.body);
-      throw Exception(
-        errData?['message'] ??
-            'HTTP ${response.statusCode}: Failed to update conversation',
-      );
-    }
-
-    return Conversation.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
-  }
+  ) =>
+      _conversationsApi.updateConversation(conversationId, payload);
 
   /// Mark conversation messages as read by agent.
   ///
   /// Calls `PATCH /api/v1/call-center/conversations/:id/read` using the agent's JWT.
   Future<MarkAsReadResponse> markConversationAsRead(
     String conversationId,
-  ) async {
-    final uri = Uri.parse(
-      '$_baseUrl${ApiEndpoints.conversationRead(conversationId)}',
-    );
-    final response = await http.patch(
-      uri,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $_jwt',
-      },
-    );
-
-    if (response.statusCode != 200) {
-      final errData = _tryParseJson(response.body);
-      throw Exception(
-        errData?['message'] ??
-            'HTTP ${response.statusCode}: Failed to mark conversation as read',
-      );
-    }
-
-    return MarkAsReadResponse.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
-  }
+  ) =>
+      _conversationsApi.markAsRead(conversationId);
 
   /// Get message history for a conversation thread in chronological order.
   ///
@@ -825,34 +659,8 @@ class FiretellClient {
   Future<ConversationMessagesResponse> getConversationMessages(
     String conversationId, [
     ListMessagesQuery? query,
-  ]) async {
-    final qs = query?.toQueryParams();
-    final uri = Uri.parse(
-      '$_baseUrl${ApiEndpoints.conversationMessages(conversationId)}',
-    ).replace(
-      queryParameters: qs != null && qs.isNotEmpty ? qs : null,
-    );
-
-    final response = await http.get(
-      uri,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $_jwt',
-      },
-    );
-
-    if (response.statusCode != 200) {
-      final errData = _tryParseJson(response.body);
-      throw Exception(
-        errData?['message'] ??
-            'HTTP ${response.statusCode}: Failed to fetch conversation messages',
-      );
-    }
-
-    return ConversationMessagesResponse.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
-  }
+  ]) =>
+      _conversationsApi.getMessages(conversationId, query);
 
   /// Send SMS/MMS message to client in an existing conversation thread.
   ///
@@ -860,31 +668,8 @@ class FiretellClient {
   Future<ConversationMessage> sendConversationMessage(
     String conversationId,
     SendConversationMessagePayload payload,
-  ) async {
-    final uri = Uri.parse(
-      '$_baseUrl${ApiEndpoints.conversationMessages(conversationId)}',
-    );
-    final response = await http.post(
-      uri,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $_jwt',
-      },
-      body: jsonEncode(payload.toJson()),
-    );
-
-    if (response.statusCode != 200 && response.statusCode != 201) {
-      final errData = _tryParseJson(response.body);
-      throw Exception(
-        errData?['message'] ??
-            'HTTP ${response.statusCode}: Failed to send message',
-      );
-    }
-
-    return ConversationMessage.fromJson(
-      jsonDecode(response.body) as Map<String, dynamic>,
-    );
-  }
+  ) =>
+      _conversationsApi.sendMessage(conversationId, payload);
 
   // ─── Call Session Management ───────────────────────────────────────
 
@@ -1002,27 +787,7 @@ class FiretellClient {
     }
 
     // REST fallback
-    final uri = Uri.parse('$_baseUrl${ApiEndpoints.transfer(callId)}');
-    final response = await http.post(
-      uri,
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $_jwt',
-      },
-      body: jsonEncode({
-        'target': target,
-        if (reason != null) 'reason': reason,
-      }),
-    );
-
-    if (response.statusCode != 200 && response.statusCode != 201) {
-      final errData = _tryParseJson(response.body);
-      throw Exception(
-        errData?['message'] ??
-            'HTTP ${response.statusCode}: Failed to transfer call',
-      );
-    }
-
+    await _callsApi.transfer(callId, target, reason: reason);
     activeCalls.remove(callId);
   }
 
@@ -1132,13 +897,5 @@ class FiretellClient {
     final parent = data[parentKey];
     if (parent is Map) return parent[childKey]?.toString();
     return null;
-  }
-
-  Map<String, dynamic>? _tryParseJson(String body) {
-    try {
-      return jsonDecode(body) as Map<String, dynamic>;
-    } catch (_) {
-      return null;
-    }
   }
 }
