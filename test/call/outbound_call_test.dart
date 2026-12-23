@@ -275,6 +275,39 @@ void main() {
       });
     });
 
+    test('closing the client while the microphone opens stops the call',
+        () async {
+      final Completer<void> prompt = Completer<void>();
+      webRtc.microphonePrompt = prompt.future;
+      await withClient((client) async {
+        final Future<void> expectation = expectLater(
+          client.makeOutboundCall(to: '1002'),
+          throwsStateError,
+        );
+        await waitFor(() => webRtc.callsTo('getUserMedia').isNotEmpty);
+        client.destroy();
+        prompt.complete();
+        await expectation;
+        expect(backend.requests, isEmpty);
+      });
+    });
+
+    test('closing the client during the REST call stops the call', () async {
+      final Completer<void> reply = Completer<void>();
+      backend.replyGate = reply.future;
+      await withClient((client) async {
+        final Future<void> expectation = expectLater(
+          client.makeOutboundCall(to: '1002'),
+          throwsStateError,
+        );
+        await waitFor(() => backend.requests.isNotEmpty);
+        client.destroy();
+        reply.complete();
+        await expectation;
+        expect(server.received, isEmpty);
+      });
+    });
+
     test('gives up in time and releases a late microphone', () async {
       SignalingConfig.outboundStepTimeout = const Duration(milliseconds: 200);
       final Completer<void> prompt = Completer<void>();

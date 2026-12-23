@@ -12,6 +12,9 @@ class FakeBackend {
   /// Replies keyed by `METHOD /path`.
   final Map<String, http.Response> replies = <String, http.Response>{};
 
+  /// Holds back every REST reply until it completes.
+  Future<void>? replyGate;
+
   List<String> webSocketServers = <String>['wss://ws_test.firetell.app/ws'];
 
   final StreamController<List<int>> _sse =
@@ -48,6 +51,7 @@ class FakeBackend {
             ..headers.addAll(request.headers)
             ..bodyBytes = await bodyStream.toBytes();
           requests.add(copy);
+          await replyGate;
           return _streamed(
             replies['${request.method} ${request.url.path}'] ??
                 http.Response('', 404),

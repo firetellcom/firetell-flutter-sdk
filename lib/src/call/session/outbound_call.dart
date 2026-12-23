@@ -18,12 +18,7 @@ class OutboundCall extends CallSession {
   RTCSessionDescription? _earlyDescription;
 
   /// Dials. Completes once the offer is sent, throws if any step fails.
-  ///
-  /// [onCreated] runs as soon as the server has given the call its [callId].
-  Future<void> start(
-    MakeCallPayload payload, {
-    required void Function() onCreated,
-  }) async {
+  Future<void> start(MakeCallPayload payload) async {
     final Duration stepTimeout = SignalingConfig.outboundStepTimeout;
     active = true;
     _state = CallState.initiated;
@@ -35,12 +30,13 @@ class OutboundCall extends CallSession {
       // 2. Local SDP offer, with its ICE candidates
       final RTCSessionDescription offer =
           await _webrtc.createOffer().timeout(stepTimeout);
+      if (_isDestroyed) throw StateError('Call ended while dialing');
 
       // 3. Create the call on the server
       final MakeCallResponse createdCall =
           await callsRepository.makeCall(payload).timeout(stepTimeout);
+      if (_isDestroyed) throw StateError('Call ended while dialing');
       callId = createdCall.callId;
-      onCreated();
 
       // 4. Open the call WebSocket
       await connectSignaling(createdCall.wsUrl, createdCall.callToken)

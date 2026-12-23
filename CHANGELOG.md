@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Audio calls start on the earpiece on Android.
 - **Breaking:** `CallSession` no longer has `iceServers`, `iceServersProvider` and the
   `IceServersProvider` typedef. `CallSession(iceServers: ...)` still works.
+- `FiretellClient.activeCalls` returns a copy: ended calls leave it by themselves.
 - **Breaking:** `prepareOffer()` is no longer public: `makeOutboundCall` does this step
   itself.
 
@@ -32,6 +33,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `call.transferred` ends the call.
 - Ended calls and calls that failed to connect are removed from
   `FiretellClient.activeCalls` without waiting for the server.
+- Logging out or destroying the client while a call is being dialed stops that call.
 - A rejected `call_token` fails at once instead of timing out.
 - The microphone is released if the call ends while it is still being opened.
 

@@ -193,7 +193,6 @@ class PushNotificationService {
         final call = client.activeCalls[callId];
         if (call != null) {
           call.destroy(sendHangup: false);
-          client.activeCalls.remove(callId);
         }
       }
     }

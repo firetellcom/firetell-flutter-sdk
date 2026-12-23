@@ -26,8 +26,13 @@ class CallManager {
   /// Signaling URL for incoming calls that do not carry their own.
   String defaultWebSocketUrl;
 
-  /// Calls in progress by `call_id`.
-  final Map<String, CallSession> activeCalls = <String, CallSession>{};
+  final List<CallSession> _calls = <CallSession>[];
+
+  /// Calls in progress by `call_id`, once the server has given them one.
+  Map<String, CallSession> get activeCalls => <String, CallSession>{
+        for (final CallSession call in _calls)
+          if (call.callId != null) call.callId!: call,
+      };
 
   /// The steps of dialing are in [OutboundCall.start].
   Future<CallSession> makeOutboundCall({
@@ -41,9 +46,9 @@ class CallManager {
       fallbackTokenProvider: () => agentToken,
       options: CallOptions(to: to, from: from ?? '', isVideo: isVideo),
     );
+    _track(outboundCall);
     await outboundCall.start(
       MakeCallPayload(to: to, from: from, isVideo: isVideo),
-      onCreated: () => _track(outboundCall),
     );
     return outboundCall;
   }
@@ -119,27 +124,20 @@ class CallManager {
 
   /// The server reported that a call is over.
   void closeCall(String callId) {
-    unawaited(activeCalls.remove(callId)?.destroy(sendHangup: false));
+    unawaited(activeCalls[callId]?.destroy(sendHangup: false));
   }
 
   /// Hangs up every call.
   void closeAll() {
-    for (final CallSession call in activeCalls.values) {
+    for (final CallSession call in _calls) {
       unawaited(call.destroy());
     }
-    activeCalls.clear();
+    _calls.clear();
   }
 
-  /// Lists the call in [activeCalls] until it is over, whoever ends it.
+  /// Keeps the call in the list until it is over, whoever ends it.
   void _track(CallSession call) {
-    final String callId = call.callId!;
-    activeCalls[callId] = call;
-    call.onStateChange.listen(
-      null,
-      onDone: () {
-        // A newer call may have taken over this ID
-        if (identical(activeCalls[callId], call)) activeCalls.remove(callId);
-      },
-    );
+    _calls.add(call);
+    call.onStateChange.listen(null, onDone: () => _calls.remove(call));
   }
 }
