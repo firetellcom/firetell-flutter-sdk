@@ -381,13 +381,13 @@ class FiretellClient {
     required String callToken,
     required String wsUrl,
     required String callId,
-    CallOptions options = const CallOptions(),
+    CallInformation callInformation = const CallInformation(),
   }) =>
       _callManager.createCallSession(
         callToken: callToken,
         wsUrl: wsUrl,
         callId: callId,
-        options: options,
+        callInformation: callInformation,
       );
 
   /// Initiate a new outbound call.

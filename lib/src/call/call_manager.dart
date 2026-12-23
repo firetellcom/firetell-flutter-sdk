@@ -3,7 +3,7 @@ import 'dart:developer' as developer;
 
 import '../data/calls/calls_model.dart';
 import '../data/calls/calls_repository.dart';
-import '../models/call_options.dart';
+import '../models/call_information.dart';
 import '../models/call_ring_params.dart';
 import 'ice_server_manager.dart';
 import 'session/call_session.dart';
@@ -44,7 +44,8 @@ class CallManager {
       callsRepository: callsRepository,
       iceServerManager: iceServerManager,
       fallbackTokenProvider: () => agentToken,
-      options: CallOptions(to: to, from: from ?? '', isVideo: isVideo),
+      callInformation:
+          CallInformation(to: to, from: from ?? '', isVideo: isVideo),
     );
     _track(outboundCall);
     await outboundCall.start(
@@ -76,7 +77,7 @@ class CallManager {
       callToken: params.callToken,
       wsUrl: params.wsUrl ?? defaultWebSocketUrl,
       callId: params.callId,
-      options: CallOptions(
+      callInformation: CallInformation(
         to: params.calleeNumber,
         from: params.callerNumber,
         fromName: params.callerName,
@@ -92,12 +93,12 @@ class CallManager {
     required String callToken,
     required String wsUrl,
     required String callId,
-    required CallOptions options,
+    required CallInformation callInformation,
   }) async {
     final IncomingCall call = IncomingCall(
       iceServerManager: iceServerManager,
       fallbackTokenProvider: () => agentToken,
-      options: options,
+      callInformation: callInformation,
     )..callId = callId;
     _track(call);
     try {

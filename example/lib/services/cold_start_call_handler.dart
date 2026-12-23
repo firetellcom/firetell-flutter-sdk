@@ -139,7 +139,7 @@ class ColdStartCallHandler {
 
       final call = CallSession(
         iceServers: iceServers,
-        options: CallOptions(
+        callInformation: CallInformation(
           to: params.calleeNumber,
           from: params.callerNumber,
           fromName: params.callerName,

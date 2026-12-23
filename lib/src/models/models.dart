@@ -1,5 +1,5 @@
 export 'session.dart';
-export 'call_options.dart';
+export 'call_information.dart';
 export 'call_ring_params.dart';
 export '../data/calls/calls_model.dart' show MakeCallResponse;
 export 'jwt_payload.dart';

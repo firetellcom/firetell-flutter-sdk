@@ -7,7 +7,7 @@ class OutboundCall extends CallSession {
     required this.callsRepository,
     required super.iceServerManager,
     super.fallbackTokenProvider,
-    super.options,
+    super.callInformation,
   }) : super._();
 
   final CallsRepository callsRepository;

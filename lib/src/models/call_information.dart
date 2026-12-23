@@ -1,6 +1,6 @@
-/// Options for creating a new [CallSession] instance.
-class CallOptions {
-  const CallOptions({
+/// Who is calling whom, and what kind of call it is.
+class CallInformation {
+  const CallInformation({
     this.to = '',
     this.from = '',
     this.fromName = '',

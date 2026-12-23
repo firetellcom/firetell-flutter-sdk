@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Breaking:** the `Call` class is now `CallSession`. Replace `Call` with `CallSession`
   in your code; its members keep their names.
+- **Breaking:** `CallOptions` is now `CallInformation`, and the `options` parameter that
+  takes it is `callInformation`.
 - Outbound calls become `active` only once the callee has answered **and** media is
   connected. Until then they stay `answered`.
 - `CallState.error` is now final: a server `session.error` or a failed media

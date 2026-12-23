@@ -11,7 +11,7 @@ import '../../data/calls/calls_model.dart';
 import '../../data/calls/calls_repository.dart';
 import '../../enums/call_state.dart';
 import '../../enums/signaling_status.dart';
-import '../../models/call_options.dart';
+import '../../models/call_information.dart';
 import '../../models/ws_message.dart';
 import '../call_webrtc_service.dart';
 import '../call_websocket_service.dart';
@@ -36,26 +36,26 @@ abstract class CallSession {
   factory CallSession({
     required List<Map<String, dynamic>> iceServers,
     String? Function()? fallbackTokenProvider,
-    CallOptions options = const CallOptions(),
+    CallInformation callInformation = const CallInformation(),
   }) =>
       IncomingCall(
         iceServerManager: IceServerManager.fixed(iceServers),
         fallbackTokenProvider: fallbackTokenProvider,
-        options: options,
+        callInformation: callInformation,
       );
 
   CallSession._({
     required IceServerManager iceServerManager,
     this.fallbackTokenProvider,
-    CallOptions options = const CallOptions(),
+    CallInformation callInformation = const CallInformation(),
   })  : _iceServerManager = iceServerManager,
-        to = options.to,
-        from = options.from,
-        fromName = options.fromName,
-        fromAvatar = options.fromAvatar,
-        isVideo = options.isVideo,
-        isTransfer = options.isTransfer,
-        transferReason = options.transferReason;
+        to = callInformation.to,
+        from = callInformation.from,
+        fromName = callInformation.fromName,
+        fromAvatar = callInformation.fromAvatar,
+        isVideo = callInformation.isVideo,
+        isTransfer = callInformation.isTransfer,
+        transferReason = callInformation.transferReason;
 
   // ─── State ─────────────────────────────────────────────────────────
 

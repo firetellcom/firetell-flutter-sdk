@@ -6,7 +6,7 @@ class IncomingCall extends CallSession {
   IncomingCall({
     required super.iceServerManager,
     super.fallbackTokenProvider,
-    super.options,
+    super.callInformation,
   }) : super._();
 
   @override
