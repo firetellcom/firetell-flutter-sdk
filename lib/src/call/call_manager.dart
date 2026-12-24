@@ -34,7 +34,7 @@ class CallManager {
       };
 
   /// The steps of dialing are in [OutboundCall.start].
-  Future<CallSession> makeOutboundCall({
+  Future<OutboundCall> makeOutboundCall({
     required String to,
     String? from,
     bool isVideo = false,
@@ -54,10 +54,10 @@ class CallManager {
   }
 
   /// Opens the session of a ringing call. It is not accepted yet.
-  Future<CallSession> handleIncomingCall(CallRingParams params) async {
+  Future<IncomingCall> handleIncomingCall(CallRingParams params) async {
     // The same call can be announced twice: by SSE and by a push
     final CallSession? knownCall = activeCalls[params.callId];
-    if (knownCall != null) return knownCall;
+    if (knownCall is IncomingCall) return knownCall;
 
     final IncomingCall incomingCall = IncomingCall(
       iceServerManager: iceServerManager,

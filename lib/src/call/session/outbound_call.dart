@@ -12,7 +12,23 @@ class OutboundCall extends CallSession {
 
   final CallsRepository callsRepository;
 
-  bool _hasRemoteAnswered = false;
+  final StreamController<bool> _ringbackController =
+      StreamController<bool>.broadcast();
+  bool _isRingbackNeeded = false;
+
+  /// Whether the app should play its own ringback tone while the callee rings
+  /// (true = play, false = stop). It starts with the current value.
+  ///
+  /// It turns false, and closes, once the network sends its own waiting sound,
+  /// the callee answers or the call ends.
+  Stream<bool> get onRingback => Stream<bool>.multi((
+        MultiStreamController<bool> listener,
+      ) {
+        listener.add(_isRingbackNeeded);
+        listener
+            .addStream(_ringbackController.stream)
+            .whenComplete(listener.close);
+      });
 
   /// Dials. Completes once the offer is sent, throws if any step fails.
   Future<void> start(MakeCallPayload payload) async {
@@ -43,7 +59,8 @@ class OutboundCall extends CallSession {
 
       // 5. Send the offer: the callee's phone starts ringing
       _webSocket.send(WsEvents.callOffer, {'sdp': offer.sdp});
-      _setRingback(true);
+      _isRingbackNeeded = true;
+      _ringbackController.add(true);
     } catch (_) {
       unawaited(cancelOutboundCall());
       rethrow;
@@ -72,36 +89,50 @@ class OutboundCall extends CallSession {
   /// waiting sound. It is applied as provisional (`pranswer`), so the real
   /// answer still works.
   Future<void> _onSdp(WsEventMessage serverMessage) async {
-    if (_hasRemoteAnswered) return; // already talking, no more waiting sound
+    if (_isAnswered) return; // already talking, no more waiting sound
 
     try {
       final RTCSessionDescription earlyMedia = RTCSessionDescription(
           serverMessage.data?['sdp'] as String, 'pranswer');
       await _webrtc.setRemoteDescription(earlyMedia);
-      _setRingback(false);
+      _stopRingback();
     } catch (_) {}
   }
 
   /// `call.answered`: the callee picked up.
   Future<void> _onAnswered(WsEventMessage serverMessage) async {
-    if (_hasRemoteAnswered) return; // already handled
+    if (_isAnswered) return; // already handled
 
     final RTCSessionDescription answer =
         RTCSessionDescription(serverMessage.data?['sdp'] as String?, 'answer');
-    _hasRemoteAnswered = true;
+    _stopRingback();
     _changeState(CallState.answered, data: serverMessage.data);
 
     try {
       await _webrtc.setRemoteDescription(answer);
       _activateIfReady();
     } catch (e) {
-      _fail('Failed to apply the answer');
+      _finish(
+        CallState.error,
+        reason: 'Failed to apply the answer',
+        sendHangup: true,
+      );
     }
   }
 
-  // ─── Becoming active ───────────────────────────────────────────────
+  // ─── Ringback ──────────────────────────────────────────────────────
 
-  /// The callee has answered and audio can flow.
+  void _stopRingback() {
+    if (_ringbackController.isClosed) return;
+    _isRingbackNeeded = false;
+    _ringbackController
+      ..add(false)
+      ..close();
+  }
+
   @override
-  bool get _canBeActive => _hasRemoteAnswered && _isMediaConnected;
+  void _closeMedia() {
+    _stopRingback();
+    super._closeMedia();
+  }
 }

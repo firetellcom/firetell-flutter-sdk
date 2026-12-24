@@ -81,7 +81,7 @@ await call.reject();
 **Option 2: HTTP reject** (faster, no WS needed — preferred for push)
 
 ```dart
-final call = CallSession(iceServers: client.iceServers);
+final call = IncomingCall.fromPush(iceServers: client.iceServers);
 call.callId = params.callId;
 await call.rejectViaHttp(
   baseUrl: client.baseUrl,

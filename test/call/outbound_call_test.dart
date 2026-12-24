@@ -55,10 +55,10 @@ void main() {
       });
 
   Future<void> withCall(
-    Future<void> Function(CallSession call, FiretellClient client) body,
+    Future<void> Function(OutboundCall call, FiretellClient client) body,
   ) =>
       withClient((FiretellClient client) async {
-        final CallSession call = await client.makeOutboundCall(to: '1002');
+        final OutboundCall call = await client.makeOutboundCall(to: '1002');
         call.onStateChange.listen(events.add);
         await body(call, client);
       });
@@ -181,13 +181,6 @@ void main() {
     });
   });
 
-  test('an outbound call cannot be accepted', () async {
-    await withCall((call, client) async {
-      await expectLater(call.accept(), throwsStateError);
-      expect(call.active, isTrue);
-    });
-  });
-
   group('answer', () {
     test('early media does not replace the real answer', () async {
       await withCall((call, client) async {
@@ -242,15 +235,14 @@ void main() {
       });
     });
 
-    test('call.state cannot make the call active early', () async {
+    test('call.state cannot answer the call', () async {
       await withCall((call, client) async {
-        server.send('call.state', data: {'state': 'answered'});
-        await waitFor(() => events.isNotEmpty);
-        expect(call.callState, CallState.answered);
-
         webRtc.emitIceState('connected');
-        await pumpEventQueue();
-        expect(call.callState, CallState.answered);
+        server.send('call.state', data: {'state': 'answered'});
+        server.send('call.camera'); // marks that the state was handled
+        await waitFor(() => events.isNotEmpty);
+        expect(call.callState, CallState.initiated);
+
         server.send('call.answered', data: {'sdp': 'v=0 answer'});
         await waitFor(() => call.callState == CallState.active);
         expect(remoteDescriptions(), [
@@ -287,7 +279,7 @@ void main() {
     late List<bool> ringback;
 
     Future<void> withRingback(
-      Future<void> Function(CallSession call) body,
+      Future<void> Function(OutboundCall call) body,
     ) =>
         withCall((call, client) async {
           ringback = <bool>[];
@@ -363,6 +355,7 @@ void main() {
     test('call.transferred ends the call once', () async {
       await withCall((call, client) async {
         await call.transfer('1003');
+        server.send('call.state', data: {'state': 'ringing'}); // late
         server.send('call.transferred');
         await expectEnded(client);
         expect(states(), [CallState.ended]);

@@ -32,7 +32,7 @@ Incoming call → Firetell Backend
         ┌───────────┴───────────┐
         ▼                       ▼
     Answer:                 Decline:
-    CallSession(...)          rejectViaHttp(call_token)
+    IncomingCall.fromPush()   rejectViaHttp(call_token)
     → connectSignaling        → POST /calls/{id}/reject
     → accept()                → ~50ms ✅
     → audio flows ✅
@@ -214,8 +214,8 @@ Future<void> _handleAnswer(CallEvent event) async {
   // Load cached ICE servers (saved by FiretellClient during normal use)
   final iceServers = await IceServerCache.load();
 
-  // Create CallSession directly — no FiretellClient needed
-  final call = CallSession(
+  // Create the IncomingCall directly — no FiretellClient needed
+  final call = IncomingCall.fromPush(
     iceServers: iceServers,
     callInformation: CallInformation(
       to: params.calleeNumber,
@@ -253,7 +253,7 @@ Future<void> _handleDecline(CallEvent event) async {
     final uri = Uri.parse(wsUrl);
     final baseUrl = '${uri.scheme == 'wss' ? 'https' : 'http'}://${uri.host}';
 
-    final call = CallSession(iceServers: []);
+    final call = IncomingCall.fromPush(iceServers: []);
     call.callId = callId;
     await call.rejectViaHttp(baseUrl: baseUrl, callToken: callToken);
   }

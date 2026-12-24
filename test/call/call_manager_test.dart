@@ -163,7 +163,7 @@ void main() {
       );
 
       await call.hangup();
-      expect(call.isSpeakerOn, isFalse);
+      await waitFor(() => !call.isSpeakerOn);
       await waitFor(() => server.events('call.hangup').isNotEmpty);
       expect(
         webRtc.callsTo('enableSpeakerphone').map(
@@ -181,7 +181,8 @@ void main() {
       await waitFor(() => server.events('session.connect').isNotEmpty);
 
       expect(rings.single.callerName, 'Alice');
-      final CallSession call = client.activeCalls['call_2']!;
+      final IncomingCall call =
+          client.activeCalls['call_2']! as IncomingCall;
       expect((call.from, call.to, call.fromName), ('+15550001', '1001', 'Alice'));
 
       server.send('call.offer', data: {

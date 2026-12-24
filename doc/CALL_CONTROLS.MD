@@ -1,6 +1,8 @@
 # Call Controls
 
-All call control methods are available on the `CallSession` instance.
+All call control methods are available on the `CallSession` instance, whichever
+direction the call has. `accept()` and `reject()` are only on `IncomingCall`,
+`onRingback` only on `OutboundCall`.
 
 ## Mute / Unmute
 

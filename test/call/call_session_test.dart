@@ -16,7 +16,7 @@ void main() {
 
   late FakeSignalingServer server;
   late FakeWebRtc webRtc;
-  late CallSession call;
+  late IncomingCall call;
   late List<({CallState state, String? reason, Map<String, dynamic>? data})>
       events;
 
@@ -25,7 +25,7 @@ void main() {
     server = FakeSignalingServer();
     webRtc = FakeWebRtc()..install();
     await server.start();
-    call = CallSession(iceServers: const [])..callId = 'call_1';
+    call = IncomingCall.fromPush(iceServers: const [])..callId = 'call_1';
     events = [];
     call.onStateChange.listen(events.add);
     await call.connectSignaling(wsUrl: server.url, callToken: fakeJwt());
@@ -127,7 +127,8 @@ void main() {
 
     await call.accept();
     expect(call.active, isTrue);
-    await receive('call.state', {'state': 'active'});
+    server.send('call.state', data: {'state': 'active'});
+    await receive('call.camera');
     expect(call.callState, CallState.answered); // media is not connected yet
     webRtc.emitIceState('connected');
     await waitFor(() => call.callState == CallState.active);
@@ -178,7 +179,7 @@ void main() {
   });
 
   test('uses the ICE servers it was created with', () async {
-    final CallSession pushed = CallSession(iceServers: const [
+    final IncomingCall pushed = IncomingCall.fromPush(iceServers: const [
       {'urls': 'turn:push.example'},
     ])
       ..callId = 'call_2';
@@ -221,7 +222,7 @@ void main() {
     expect(call.callState, CallState.ended);
 
     final FakeBackend backend = FakeBackend();
-    final CallSession pushed = CallSession(iceServers: const [])..callId = 'call_2';
+    final IncomingCall pushed = IncomingCall.fromPush(iceServers: const [])..callId = 'call_2';
     await backend.run(
       () => pushed.rejectViaHttp(baseUrl: 'https://a.b', callToken: 'token_2'),
     );

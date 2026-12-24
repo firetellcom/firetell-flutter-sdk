@@ -85,7 +85,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _log('Ring: ${params.callerName} (${params.callerNumber})');
       if (params.callToken.isEmpty) return; // the push will bring the token
       try {
-        final CallSession call =
+        final IncomingCall call =
             await widget.client.handlePushIncomingCall(params);
         if (mounted) _showIncomingCallDialog(call);
       } catch (e) {
@@ -223,7 +223,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final callToken = extra['call_token'] as String?;
     if (callToken != null) {
-      final call = CallSession(iceServers: widget.client.iceServers);
+      final call = IncomingCall.fromPush(iceServers: widget.client.iceServers);
       call.callId = callId;
       await call.rejectViaHttp(
         baseUrl: widget.client.baseUrl,
@@ -284,7 +284,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// This is used when the app is in foreground and the incoming call
   /// arrives via SSE (not push). Push-originated calls use native
   /// CallKit UI instead.
-  void _showIncomingCallDialog(CallSession call) {
+  void _showIncomingCallDialog(IncomingCall call) {
     showDialog(
       context: context,
       barrierDismissible: false,

@@ -6,8 +6,31 @@ class IncomingCall extends CallSession {
   IncomingCall({
     required super.iceServerManager,
     super.fallbackTokenProvider,
-    super.callInformation,
-  }) : super._();
+    super.callInformation = const CallInformation(),
+  })  : isTransfer = callInformation.isTransfer,
+        transferReason = callInformation.transferReason,
+        super._();
+
+  /// To answer or reject a call from a push before `FiretellClient` exists.
+  ///
+  /// [iceServers] usually come from `IceServerCache`. [fallbackTokenProvider]
+  /// returns the agent JWT, used to reconnect once the `call_token` has
+  /// expired.
+  IncomingCall.fromPush({
+    required List<Map<String, dynamic>> iceServers,
+    String? Function()? fallbackTokenProvider,
+    CallInformation callInformation = const CallInformation(),
+  }) : this(
+          iceServerManager: IceServerManager.fixed(iceServers),
+          fallbackTokenProvider: fallbackTokenProvider,
+          callInformation: callInformation,
+        );
+
+  /// Whether this call was transferred to us.
+  bool isTransfer;
+
+  /// Reason for transfer.
+  String? transferReason;
 
   /// Completes with the caller's offer, or with null if the call ends first.
   final Completer<RTCSessionDescription?> _callerOffer =
@@ -26,13 +49,12 @@ class IncomingCall extends CallSession {
     try {
       await _webSocket.connect(wsUrl: wsUrl, callToken: callToken);
     } catch (_) {
-      _fail('Could not connect the call', sendHangup: false);
+      _finish(CallState.error, reason: 'Could not connect the call');
       rethrow;
     }
   }
 
   /// The user accepts the call. Repeated taps are ignored.
-  @override
   Future<void> accept() async {
     if (callId == null) throw StateError('callId is missing');
     if (_isAccepted) return;
@@ -47,7 +69,6 @@ class IncomingCall extends CallSession {
       }
 
       // 2. Microphone and peer connection
-      isVideo = isVideo || _offersVideo(offer);
       final List<Map<String, dynamic>> iceServers =
           await _iceServerManager.ensureFresh();
       await _webrtc.open(iceServers: iceServers, video: isVideo);
@@ -61,17 +82,46 @@ class IncomingCall extends CallSession {
       _changeState(CallState.answered);
       _activateIfReady();
     } catch (_) {
-      if (!_isOver) _callState = CallState.error;
-      unawaited(destroy(sendHangup: false));
+      _finish(CallState.error, reason: 'Could not accept the call');
       rethrow;
     }
   }
 
+  /// Rejects the call over the WebSocket.
+  Future<void> reject() async {
+    if (callId != null) _webSocket.send(WsEvents.callReject);
+    await destroy(sendHangup: false);
+  }
+
+  /// Rejects the call over HTTP, without needing the WebSocket.
+  ///
+  /// Preferred when the app is in the background. [callToken] comes from the
+  /// push payload.
+  Future<void> rejectViaHttp({
+    required String baseUrl,
+    required String callToken,
+  }) async {
+    if (callId == null) return;
+    try {
+      await http.post(
+        Uri.parse('$baseUrl${ApiEndpoints.reject(callId!)}'),
+        headers: {
+          'Authorization': 'Bearer $callToken',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({'reason': 'declined'}),
+      );
+    } catch (_) {
+      // Best effort: the call ends locally anyway
+    }
+    await destroy(sendHangup: false);
+  }
+
   /// Also unblocks an [accept] waiting for an offer that will never come.
   @override
-  Future<void> destroy({bool sendHangup = true}) {
+  void _closeMedia() {
     if (!_callerOffer.isCompleted) _callerOffer.complete(null);
-    return super.destroy(sendHangup: sendHangup);
+    super._closeMedia();
   }
 
   // ─── Server events ─────────────────────────────────────────────────
@@ -94,12 +144,11 @@ class IncomingCall extends CallSession {
     }
 
     final Map<String, dynamic> data = serverMessage.data ?? const {};
-    final String? offerSdp = _readDescription(serverMessage)?.sdp;
-    if (offerSdp != null && !_callerOffer.isCompleted) {
-      final RTCSessionDescription offer =
-          RTCSessionDescription(offerSdp, 'offer');
-      _callerOffer.complete(offer);
-      isVideo = isVideo || _offersVideo(offer);
+    final Object? sdp = data['sdp'];
+    final Object? offerSdp = sdp is Map ? sdp['sdp'] : sdp;
+    if (offerSdp is String && !_callerOffer.isCompleted) {
+      _callerOffer.complete(RTCSessionDescription(offerSdp, 'offer'));
+      isVideo = isVideo || RegExp('m=video [1-9]').hasMatch(offerSdp);
     }
 
     final Object? caller = data['from'];
@@ -113,18 +162,4 @@ class IncomingCall extends CallSession {
 
     _changeState(CallState.ringing, data: serverMessage.data);
   }
-
-  /// Only [accept] answers the call, whatever the server reports.
-  @override
-  void _onServerState(WsEventMessage serverMessage) {
-    final CallState state =
-        CallState.fromServer('${serverMessage.data?['state']}');
-    final bool needsAnswer =
-        state == CallState.active || state == CallState.onHold;
-    if (needsAnswer && !_isAnswered) return;
-    super._onServerState(serverMessage);
-  }
-
-  bool _offersVideo(RTCSessionDescription offer) =>
-      RegExp('m=video [1-9]').hasMatch(offer.sdp ?? '');
 }

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `CallSession.onRingback` tells the app when to play its own ringback tone, so an
+- `OutboundCall.onRingback` tells the app when to play its own ringback tone, so an
   outbound call is not silent while the callee rings.
 
 ### Changed
@@ -33,7 +33,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   most (was 6), so the callee rings sooner.
 - Audio calls start on the earpiece on Android.
 - **Breaking:** `CallSession` no longer has `iceServers`, `iceServersProvider` and the
-  `IceServersProvider` typedef. `CallSession(iceServers: ...)` still works.
+  `IceServersProvider` typedef.
+- **Breaking:** `CallSession` only holds what both directions share. `makeOutboundCall`
+  returns an `OutboundCall`; `handlePushIncomingCall` and `createCallSession` return an
+  `IncomingCall`, which has `accept()`, `reject()`, `rejectViaHttp()`, `isTransfer` and
+  `transferReason`. Replace `CallSession(iceServers: ...)` with
+  `IncomingCall.fromPush(iceServers: ...)`.
+- `call.state` can no longer mark an outbound call as answered: only `call.answered` does.
+- A failed `accept()` is also reported by `onStateChange`, as `error`.
+- An incoming call uses the camera only if `isVideo` is true, so `is_video: false` from
+  the server is respected.
 - **Breaking:** `CallSession.remoteDescription` is no longer public: `accept()` uses the
   offer the server sent.
 - **Breaking:** `connectSignaling` takes named parameters: `wsUrl` and `callToken`.

@@ -111,7 +111,7 @@ final call = await client.handlePushIncomingCall(ringParams);
 await call.accept();
 
 // When user declines (fast HTTP reject, no WS needed):
-final tempCall = CallSession(iceServers: client.iceServers);
+final tempCall = IncomingCall.fromPush(iceServers: client.iceServers);
 tempCall.callId = ringParams.callId;
 await tempCall.rejectViaHttp(
   baseUrl: client.baseUrl,

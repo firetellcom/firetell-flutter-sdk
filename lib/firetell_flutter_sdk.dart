@@ -6,7 +6,8 @@
 library;
 
 export 'src/firetell_client.dart';
-export 'src/call/session/call_session.dart' show CallSession;
+export 'src/call/session/call_session.dart'
+    show CallSession, IncomingCall, OutboundCall;
 export 'src/enums/enums.dart';
 export 'src/models/models.dart';
 export 'src/push/push.dart';

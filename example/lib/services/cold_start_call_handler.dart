@@ -137,7 +137,7 @@ class ColdStartCallHandler {
       // Load cached ICE servers (workspace TURN) or fall back to defaults
       final iceServers = await IceServerCache.load();
 
-      final call = CallSession(
+      final call = IncomingCall.fromPush(
         iceServers: iceServers,
         callInformation: CallInformation(
           to: params.calleeNumber,
@@ -197,7 +197,7 @@ class ColdStartCallHandler {
       // Extract base URL from ws_url (wss://host/ws → https://host)
       final baseUrl = _wsUrlToBaseUrl(wsUrl);
       if (baseUrl != null) {
-        final call = CallSession(iceServers: []);
+        final call = IncomingCall.fromPush(iceServers: []);
         call.callId = callId;
         await call.rejectViaHttp(
           baseUrl: baseUrl,

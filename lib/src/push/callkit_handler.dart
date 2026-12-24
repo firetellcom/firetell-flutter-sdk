@@ -277,7 +277,7 @@ class CallKitHandler {
     if (params == null) return;
 
     // Fast HTTP reject using call_token — no WebSocket needed
-    final call = CallSession(iceServers: client.iceServers);
+    final call = IncomingCall.fromPush(iceServers: client.iceServers);
     call.callId = serverCallId;
     await call.rejectViaHttp(
       baseUrl: client.baseUrl,

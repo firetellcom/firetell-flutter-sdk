@@ -379,9 +379,9 @@ class FiretellClient {
 
   // ─── Call Session Management ───────────────────────────────────────
 
-  /// Create a new [CallSession] instance and connect its dedicated per-call
+  /// Create a new [IncomingCall] instance and connect its dedicated per-call
   /// WebSocket signaling channel.
-  Future<CallSession> createCallSession({
+  Future<IncomingCall> createCallSession({
     required String callToken,
     required String wsUrl,
     required String callId,
@@ -402,12 +402,12 @@ class FiretellClient {
 
   /// Initiate a new outbound call.
   ///
-  /// Creates a [CallSession], sets up WebRTC media, gathers Full ICE candidates,
+  /// Creates an [OutboundCall], sets up WebRTC media, gathers Full ICE candidates,
   /// calls the REST API, connects the per-call WebSocket, and sends
   /// the SDP offer.
   ///
-  /// Returns the [CallSession] instance for controlling the call.
-  Future<CallSession> makeOutboundCall({
+  /// Returns the [OutboundCall] instance for controlling the call.
+  Future<OutboundCall> makeOutboundCall({
     required String to,
     String? from,
     bool isVideo = false,
@@ -416,7 +416,7 @@ class FiretellClient {
 
   /// Handle an incoming call from a VoIP push notification.
   ///
-  /// Creates a [CallSession] instance from the push payload parameters and
+  /// Creates an [IncomingCall] instance from the push payload parameters and
   /// connects the signaling WebSocket. The call is NOT auto-answered —
   /// the consumer must call `call.accept()` when the user taps answer.
   ///
@@ -425,7 +425,7 @@ class FiretellClient {
   /// // User taps "Answer" on CallKit / flutter_callkit_incoming
   /// await call.accept();
   /// ```
-  Future<CallSession> handlePushIncomingCall(CallRingParams params) =>
+  Future<IncomingCall> handlePushIncomingCall(CallRingParams params) =>
       _callManager.handleIncomingCall(params);
 
   /// Send a call transfer via WebSocket or REST API fallback.

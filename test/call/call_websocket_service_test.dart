@@ -18,8 +18,8 @@ void main() {
   late FakeSignalingServer server;
   late List<SignalingStatus> statuses;
 
-  CallSession newCall({String? token, String? fallback}) {
-    final call = CallSession(
+  IncomingCall newCall({String? token, String? fallback}) {
+    final call = IncomingCall.fromPush(
       iceServers: const [],
       fallbackTokenProvider: fallback == null ? null : () => fallback,
     )..callId = 'call_123';
@@ -28,7 +28,7 @@ void main() {
   }
 
   /// Connects [call] and accepts it.
-  Future<void> connectAnswered(CallSession call, String callToken) async {
+  Future<void> connectAnswered(IncomingCall call, String callToken) async {
     await call.connectSignaling(wsUrl: server.url, callToken: callToken);
     server.send('call.offer', data: {'sdp': 'v=0 offer'});
     await call.accept();
