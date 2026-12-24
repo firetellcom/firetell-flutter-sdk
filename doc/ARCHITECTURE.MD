@@ -38,7 +38,8 @@ firetell_flutter_sdk/
 │       ├── models/
 │       │   ├── session.dart                # Auth session
 │       │   ├── call_information.dart       # Who is calling whom, audio or video
-│       │   ├── call_ring_params.dart       # Incoming call + push payload
+│       │   ├── call_ring_event.dart        # Incoming call, from SSE
+│       │   ├── call_ring_params.dart       # Incoming call, from a push
 │       │   ├── jwt_payload.dart            # Decoded JWT
 │       │   └── ws_message.dart             # WebSocket message envelope
 │       ├── push/

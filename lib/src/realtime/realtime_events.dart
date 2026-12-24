@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import '../data/calls/calls_model.dart';
 import '../data/conversations/conversations_model.dart';
+import '../models/call_ring_event.dart';
 import '../models/call_ring_params.dart';
 import 'sse_events.dart';
 import 'sse_stream_client.dart';
@@ -32,7 +33,8 @@ class RealtimeEvents {
 
   Stream<SseConnectionState> get connectionState => _stateController.stream;
 
-  Stream<CallRingParams> get callRing => _on(SseEvents.callRing).map(_callRingParams);
+  Stream<CallRingEvent> get callRing =>
+      _on(SseEvents.callRing).map(CallRingEvent.fromJson);
   Stream<CallStatusEvent> get callCreated =>
       _on(SseEvents.callCreated).map(CallStatusEvent.fromJson);
   Stream<CallStatusEvent> get callStarted =>
@@ -91,7 +93,7 @@ class RealtimeEvents {
 
     switch (event['event']) {
       case SseEvents.callRing:
-        onIncomingCall(_callRingParams(event));
+        onIncomingCall(CallRingEvent.fromJson(event));
       case SseEvents.callEnded || SseEvents.callCanceled:
         onCallOver(_callIdIn(event));
     }
@@ -126,9 +128,6 @@ class RealtimeEvents {
 
   String? _eventNameIn(Object? source) =>
       source is Map ? source['event']?.toString() : null;
-
-  CallRingParams _callRingParams(Map<String, dynamic> event) =>
-      CallRingParams.fromSseData(event, callId: _callIdIn(event));
 
   String _callIdIn(Map<String, dynamic> data) {
     final Object? nested = data['data'];

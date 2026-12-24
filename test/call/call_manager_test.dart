@@ -249,7 +249,7 @@ void main() {
       backend.emitSse('call.ring', ring());
       await waitFor(() => client.activeCalls.isNotEmpty);
       final CallSession call = await client
-          .handlePushIncomingCall(CallRingParams.fromSseData(ring(), callId: 'call_2'));
+          .handlePushIncomingCall(CallRingEvent.fromJson(ring()));
 
       expect(client.activeCalls, <String, CallSession>{'call_2': call});
       await waitFor(() => server.events('session.connect').isNotEmpty);

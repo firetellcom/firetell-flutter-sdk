@@ -26,7 +26,7 @@ When the app is in the foreground, incoming calls arrive via the SSE real-time e
 
 ```dart
 // Listen for incoming call ring notifications
-client.onCallRing.listen((CallRingParams params) {
+client.onCallRing.listen((CallRingEvent params) {
   print('Incoming call from ${params.callerName} (${params.callerNumber})');
   print('Call ID: ${params.callId}');
   print('Is video: ${params.isVideo}');
@@ -36,7 +36,9 @@ client.onCallRing.listen((CallRingParams params) {
 });
 ```
 
-### CallRingParams
+### CallRingEvent
+
+`CallRingEvent` is a `CallRingParams` (the class used for pushes) with a `timestamp`.
 
 | Property | Type | Description |
 |----------|------|-------------|
@@ -52,6 +54,7 @@ client.onCallRing.listen((CallRingParams params) {
 | `transferReason` | `String?` | Transfer reason (if applicable) |
 | `isVideo` | `bool` | Whether this is a video call |
 | `ringTimeoutSecs` | `int` | Ring timeout in seconds (default: 30) |
+| `timestamp` | `DateTime?` | When the server sent the event |
 
 ### Accepting a Call
 

@@ -115,7 +115,7 @@ class FiretellClient {
   // ─── Event Streams ─────────────────────────────────────────────────
 
   /// Incoming call ring notification (from SSE stream).
-  Stream<CallRingParams> get onCallRing => _events.callRing;
+  Stream<CallRingEvent> get onCallRing => _events.callRing;
 
   /// New call created in workspace.
   Stream<CallStatusEvent> get onCallCreated => _events.callCreated;

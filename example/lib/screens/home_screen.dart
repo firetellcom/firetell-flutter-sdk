@@ -82,12 +82,12 @@ class _HomeScreenState extends State<HomeScreen> {
     _checkPendingCallKitActions();
 
     // 6. Incoming calls while the app is open (SSE)
-    widget.client.onCallRing.listen((CallRingParams params) async {
-      _log('Ring: ${params.callerName} (${params.callerNumber})');
-      if (params.callToken.isEmpty) return; // the push will bring the token
+    widget.client.onCallRing.listen((CallRingEvent event) async {
+      _log('Ring: ${event.callerName} (${event.callerNumber})');
+      if (event.callToken.isEmpty) return; // the push will bring the token
       try {
         final IncomingCall call =
-            await widget.client.handlePushIncomingCall(params);
+            await widget.client.handlePushIncomingCall(event);
         if (mounted) _showIncomingCallDialog(call);
       } catch (e) {
         _log('Incoming call failed: $e');
