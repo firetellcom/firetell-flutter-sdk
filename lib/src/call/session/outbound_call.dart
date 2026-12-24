@@ -78,11 +78,8 @@ class OutboundCall extends CallSession {
       final RTCSessionDescription earlyMedia = RTCSessionDescription(
           serverMessage.data?['sdp'] as String, 'pranswer');
       await _webrtc.setRemoteDescription(earlyMedia);
-      _setRingback(false); // the user now hears the network's sound
-    } catch (e) {
-      developer.log('CallSession: early media refused: $e',
-          name: 'FiretellSDK');
-    }
+      _setRingback(false);
+    } catch (_) {}
   }
 
   /// `call.answered`: the callee picked up.
@@ -98,7 +95,6 @@ class OutboundCall extends CallSession {
       await _webrtc.setRemoteDescription(answer);
       _activateIfReady();
     } catch (e) {
-      developer.log('CallSession: answer refused: $e', name: 'FiretellSDK');
       _fail('Failed to apply the answer');
     }
   }
@@ -108,11 +104,4 @@ class OutboundCall extends CallSession {
   /// The callee has answered and audio can flow.
   @override
   bool get _canBeActive => _hasRemoteAnswered && _isMediaConnected;
-
-  @override
-  void _activateIfReady() {
-    if (_canBeActive && _callState == CallState.answered) {
-      _changeState(CallState.active);
-    }
-  }
 }

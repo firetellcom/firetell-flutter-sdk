@@ -7,6 +7,19 @@ Incoming calls can arrive through two channels depending on app state:
 | **Foreground** | SSE stream | `client.onCallRing` |
 | **Background / Killed** | VoIP Push | FCM (Android) / APNs (iOS) |
 
+## The Flow
+
+| Step | What happens | Where |
+|------|--------------|-------|
+| 1 | The server announces the call, over SSE or a push | `client.onCallRing`, or your push handler |
+| 2 | The SDK opens the call WebSocket: `ringing` | `client.handlePushIncomingCall(params)` |
+| 3 | The server sends the caller's SDP (`call.offer`) | handled by the SDK |
+| 4 | The user taps Answer: `answered` | `call.accept()` |
+| 5 | Media connects: `active` | handled by the SDK |
+
+`accept()` can be called at any time: it waits for `call.offer`, up to 15 seconds.
+A call announced by both SSE and a push is opened once.
+
 ## Foreground — SSE Stream
 
 When the app is in the foreground, incoming calls arrive via the SSE real-time event stream:
@@ -43,18 +56,17 @@ client.onCallRing.listen((CallRingParams params) {
 ### Accepting a Call
 
 ```dart
-// Create call session and connect WebSocket
+// The session of this call
 final call = await client.handlePushIncomingCall(params);
 
-// Setup WebRTC + send SDP answer
-await call.accept();
-
-// Call is now active — audio flowing
 call.onStateChange.listen((event) {
   if (event.state == CallState.active) {
-    print('Call connected!');
+    print('Call connected!'); // audio flowing
   }
 });
+
+// When the user taps Answer
+await call.accept();
 ```
 
 ### Declining a Call

@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:developer' as developer;
 
 import '../data/calls/calls_model.dart';
 import '../data/calls/calls_repository.dart';
@@ -54,29 +53,15 @@ class CallManager {
     return outboundCall;
   }
 
-  /// The server announced an incoming call: get everything ready to answer.
-  void handleRing(CallRingParams params) {
-    if (params.callToken.isEmpty) {
-      unawaited(iceServerManager.ensureFresh());
-      return;
-    }
-    openIncomingCall(params).then<void>(
-      (_) {},
-      onError: (Object error) => developer.log(
-        'CallManager: Error connecting call WS from SSE ring: $error',
-        name: 'FiretellSDK',
-      ),
-    );
-  }
+  /// Opens the session of a ringing call. It is not accepted yet.
+  Future<CallSession> handleIncomingCall(CallRingParams params) async {
+    // The same call can be announced twice: by SSE and by a push
+    final CallSession? knownCall = activeCalls[params.callId];
+    if (knownCall != null) return knownCall;
 
-  /// Opens the session of a ringing call. It is not answered yet.
-  Future<CallSession> openIncomingCall(CallRingParams params) {
-    // Refresh TURN credentials while ringing so accept() is fast
-    unawaited(iceServerManager.ensureFresh());
-    return createCallSession(
-      callToken: params.callToken,
-      wsUrl: params.wsUrl ?? defaultWebSocketUrl,
-      callId: params.callId,
+    final IncomingCall incomingCall = IncomingCall(
+      iceServerManager: iceServerManager,
+      fallbackTokenProvider: () => agentToken,
       callInformation: CallInformation(
         to: params.calleeNumber,
         from: params.callerNumber,
@@ -86,28 +71,13 @@ class CallManager {
         isTransfer: params.isTransfer,
         transferReason: params.transferReason,
       ),
+    )..callId = params.callId;
+    _track(incomingCall);
+    await incomingCall.ring(
+      wsUrl: params.wsUrl ?? defaultWebSocketUrl,
+      callToken: params.callToken,
     );
-  }
-
-  Future<CallSession> createCallSession({
-    required String callToken,
-    required String wsUrl,
-    required String callId,
-    required CallInformation callInformation,
-  }) async {
-    final IncomingCall call = IncomingCall(
-      iceServerManager: iceServerManager,
-      fallbackTokenProvider: () => agentToken,
-      callInformation: callInformation,
-    )..callId = callId;
-    _track(call);
-    try {
-      await call.connectSignaling(wsUrl: wsUrl, callToken: callToken);
-      return call;
-    } catch (_) {
-      unawaited(call.destroy(sendHangup: false));
-      rethrow;
-    }
+    return incomingCall;
   }
 
   /// Transfers over the call's WebSocket, or REST when it is not ours.

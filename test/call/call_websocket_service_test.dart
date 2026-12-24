@@ -1,15 +1,20 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:firetell_flutter_sdk/firetell_flutter_sdk.dart';
 import 'package:firetell_flutter_sdk/src/constants/signaling.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_signaling_server.dart';
+import '../support/fake_web_rtc.dart';
 import '../support/test_helpers.dart';
 
 int _nowSec() => DateTime.now().millisecondsSinceEpoch ~/ 1000;
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late FakeWebRtc webRtc;
   late FakeSignalingServer server;
   late List<SignalingStatus> statuses;
 
@@ -22,14 +27,17 @@ void main() {
     return call;
   }
 
-  /// Connects [call] and has the server confirm it as answered.
+  /// Connects [call] and accepts it.
   Future<void> connectAnswered(CallSession call, String callToken) async {
     await call.connectSignaling(wsUrl: server.url, callToken: callToken);
-    server.send('call.answered');
-    await waitFor(() => call.active);
+    server.send('call.offer', data: {'sdp': 'v=0 offer'});
+    await call.accept();
+    await waitFor(() => server.events('call.answer').isNotEmpty);
   }
 
   setUp(() async {
+    HttpOverrides.global = null; // the binding blocks real sockets
+    webRtc = FakeWebRtc()..install();
     SignalingConfig.reset();
     SignalingConfig.reconnectBaseDelay = const Duration(milliseconds: 50);
     SignalingConfig.reconnectMaxDelay = const Duration(milliseconds: 200);
@@ -41,6 +49,7 @@ void main() {
 
   tearDown(() async {
     await server.stop();
+    webRtc.uninstall();
     SignalingConfig.reset();
   });
 

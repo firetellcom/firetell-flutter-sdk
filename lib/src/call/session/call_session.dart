@@ -95,9 +95,6 @@ abstract class CallSession {
   /// Whether the local camera is turned off.
   bool isCameraOff = false;
 
-  /// The caller's SDP offer, needed to [accept] the call.
-  RTCSessionDescription? remoteDescription;
-
   final IceServerManager _iceServerManager;
   final String? Function()? fallbackTokenProvider;
 
@@ -143,8 +140,6 @@ abstract class CallSession {
     readFallbackToken: () => fallbackTokenProvider?.call(),
     canReconnect: () => callId != null && !_isOver,
     onMessage: _handleMessage,
-    onConnectionError: () =>
-        _notifyApp(CallState.error, reason: 'WebSocket error'),
     onClosed: () {
       if (active) destroy(sendHangup: false);
     },
@@ -409,7 +404,6 @@ abstract class CallSession {
             WsEvents.callTransferred:
         _end(data?['reason'] as String? ?? serverMessage.event, data: data);
       case WsEvents.sessionError:
-        developer.log('CallSession: session.error: $data', name: 'FiretellSDK');
         _fail(
           data?['message'] as String? ?? 'Session error',
           sendHangup: false,
@@ -457,11 +451,14 @@ abstract class CallSession {
     }
   }
 
-  /// Runs when media connects. Only an outbound call waits for it.
-  void _activateIfReady() {}
+  /// Whether audio can flow. Until then an answered call is not active.
+  bool get _canBeActive => _isMediaConnected;
 
-  /// Whether the server's `call.state` may already make the call active.
-  bool get _canBeActive => true;
+  void _activateIfReady() {
+    if (_canBeActive && _callState == CallState.answered) {
+      _changeState(CallState.active);
+    }
+  }
 
   // ─── Helpers ───────────────────────────────────────────────────────
 

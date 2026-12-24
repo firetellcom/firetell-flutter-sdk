@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:firetell_flutter_sdk/firetell_flutter_sdk.dart';
+import 'package:firetell_flutter_sdk/src/constants/signaling.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import '../support/fake_backend.dart';
@@ -62,12 +64,57 @@ void main() {
         ('+1555', 'Alice', 'https://a/b.png'));
     expect((call.isVideo, call.isTransfer, call.transferReason),
         (true, true, 'busy'));
-    expect(call.remoteDescription?.type, 'offer');
-    expect(call.remoteDescription?.sdp, 'v=0 offer m=video 9');
 
     await receive('call.offer', {'from': '+1666', 'is_video': false});
     expect((call.from, call.fromName, call.isVideo), ('+1666', 'Alice', false));
-    expect(call.remoteDescription, isNotNull);
+
+    // An offer without SDP keeps the one received before
+    await call.accept();
+    expect(
+      webRtc.callsTo('setRemoteDescription').single.arguments['description'],
+      {'type': 'offer', 'sdp': 'v=0 offer m=video 9'},
+    );
+  });
+
+  test('accept waits for the offer, and answers once', () async {
+    final Future<void> firstTap = call.accept();
+    await call.accept(); // a second tap
+    await pumpEventQueue();
+    expect(webRtc.callsTo('getUserMedia'), isEmpty);
+
+    server.send('call.offer', data: {'sdp': 'v=0 offer'}); // no type
+    await firstTap;
+    expect(
+      webRtc.callsTo('setRemoteDescription').single.arguments['description'],
+      {'type': 'offer', 'sdp': 'v=0 offer'},
+    );
+    await waitFor(() => server.events('call.answer').isNotEmpty);
+    expect(server.events('call.answer'), hasLength(1));
+  });
+
+  test('accept gives up when the offer never arrives', () async {
+    SignalingConfig.callerOfferTimeout = const Duration(milliseconds: 50);
+    addTearDown(SignalingConfig.reset);
+    await expectLater(call.accept(), throwsA(isA<TimeoutException>()));
+    expect(call.callState, CallState.error);
+  });
+
+  test('accept stops waiting when the caller hangs up', () async {
+    final Future<void> expectation = expectLater(call.accept(), throwsStateError);
+    server.send('call.ended');
+    await expectation;
+    expect(call.callState, CallState.ended);
+    expect(webRtc.callsTo('getUserMedia'), isEmpty);
+  });
+
+  test('an accepted call is active once media connects', () async {
+    await answer();
+    await pumpEventQueue();
+    expect(events.last.state, CallState.answered);
+    webRtc.emitIceState('connected');
+    await waitFor(() => events.last.state == CallState.active);
+    expect(events.map((event) => event.state),
+        [CallState.ringing, CallState.answered, CallState.active]);
   });
 
   test('call.state cannot answer a ringing call', () async {
@@ -81,7 +128,9 @@ void main() {
     await call.accept();
     expect(call.active, isTrue);
     await receive('call.state', {'state': 'active'});
-    expect(call.callState, CallState.active);
+    expect(call.callState, CallState.answered); // media is not connected yet
+    webRtc.emitIceState('connected');
+    await waitFor(() => call.callState == CallState.active);
   });
 
   test('a new offer does not make an answered call ring again', () async {
@@ -135,7 +184,7 @@ void main() {
       ..callId = 'call_2';
     await pushed.connectSignaling(wsUrl: server.url, callToken: fakeJwt());
     server.send('call.offer', data: {'sdp': 'v=0 offer', 'type': 'offer'});
-    await waitFor(() => pushed.remoteDescription != null);
+    await waitFor(() => pushed.callState == CallState.ringing);
     await pushed.accept();
     expect(iceServersOf(webRtc), [
       {'urls': 'turn:push.example'},
@@ -149,7 +198,6 @@ void main() {
     expect(() => call.sendDTMF('1'), throwsStateError);
     expect(() => call.transfer('1002'), throwsStateError);
     expect(call.unhold, throwsStateError);
-    expect(call.accept, throwsStateError);
     await call.hangup();
     await call.muteVideo();
     expect(events, isEmpty);

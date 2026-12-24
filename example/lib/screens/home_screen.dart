@@ -80,17 +80,20 @@ class _HomeScreenState extends State<HomeScreen> {
     // 5. Check if app was opened from a missed CallKit action
     _checkPendingCallKitActions();
 
-    // 6. Listen to incoming call offers (SSE foreground flow)
-    widget.client.onCallOffer.listen((call) {
-      _log('Call offer: ${call.callId} from ${call.fromName}');
-      _showIncomingCallDialog(call);
+    // 6. Incoming calls while the app is open (SSE)
+    widget.client.onCallRing.listen((params) async {
+      _log('Ring: ${params.callerName} (${params.callerNumber})');
+      if (params.callToken.isEmpty) return; // the push will bring the token
+      try {
+        final CallSession call =
+            await widget.client.handlePushIncomingCall(params);
+        if (mounted) _showIncomingCallDialog(call);
+      } catch (e) {
+        _log('Incoming call failed: $e');
+      }
     });
 
     // 7. Listen to call lifecycle events
-    widget.client.onCallRing.listen((params) {
-      _log('Ring: ${params.callerName} (${params.callerNumber})');
-    });
-
     widget.client.onCallEnded.listen((data) {
       _log('Ended: ${data['call_id'] ?? data['id'] ?? ''}');
     });

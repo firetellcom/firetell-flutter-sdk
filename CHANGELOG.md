@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   takes it is `callInformation`.
 - Outbound calls become `active` only once the callee has answered **and** media is
   connected. Until then they stay `answered`.
+- Incoming calls become `active` once media is connected too, and `onStateChange`
+  reports it. Until then an accepted call stays `answered`.
+- `accept()` waits up to 15 seconds for the caller's offer instead of failing when the
+  user answers before it arrives.
 - `CallState.error` is now final: a server `session.error` or a failed media
   connection ends the call and releases the microphone. Close the call screen on
   `error` as well as on `ended`.
@@ -30,6 +34,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Audio calls start on the earpiece on Android.
 - **Breaking:** `CallSession` no longer has `iceServers`, `iceServersProvider` and the
   `IceServersProvider` typedef. `CallSession(iceServers: ...)` still works.
+- **Breaking:** `CallSession.remoteDescription` is no longer public: `accept()` uses the
+  offer the server sent.
 - **Breaking:** `connectSignaling` takes named parameters: `wsUrl` and `callToken`.
 - `CallSession.active` is read-only: it follows `callState`.
 - `FiretellClient.activeCalls` returns a copy: ended calls leave it by themselves.
@@ -38,6 +44,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- An incoming call announced by both SSE and a push is opened once.
+- An incoming `call.offer` without a `type` can be accepted.
 - Early media (`call.sdp`) no longer causes the real answer to be ignored.
 - `call.transferred` ends the call.
 - A `call.state` of `ended` or `canceled` ends the call and releases the microphone.

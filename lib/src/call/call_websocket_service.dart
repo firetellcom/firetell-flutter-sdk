@@ -19,7 +19,6 @@ class CallWebSocketService {
     required this.readFallbackToken,
     required this.canReconnect,
     required this.onMessage,
-    required this.onConnectionError,
     required this.onClosed,
     required this.onReconnectFailed,
   });
@@ -34,9 +33,6 @@ class CallWebSocketService {
 
   /// A server event other than the session handshake.
   final void Function(WsEventMessage message) onMessage;
-
-  /// The first connection failed. Later drops are handled by reconnecting.
-  final void Function() onConnectionError;
 
   /// The socket closed and will not be reopened.
   final void Function() onClosed;
@@ -176,7 +172,6 @@ class CallWebSocketService {
       },
       onError: (Object error) {
         if (!identical(_channel, channel)) return;
-        if (!isReconnect && !_isReady) onConnectionError();
         fail(error);
       },
       onDone: () {

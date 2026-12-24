@@ -243,19 +243,27 @@ void main() {
     });
   });
 
-  test('closing an old call keeps a newer one with the same id', () async {
+  test('a call announced by SSE and by a push is opened once', () async {
     await withClient((client) async {
-      Future<CallSession> open() => client.createCallSession(
-            callToken: 'token_2',
-            wsUrl: server.url,
-            callId: 'call_2',
-          );
-      final CallSession older = await open();
-      final CallSession newer = await open();
+      backend.emitSse('call.ring', ring());
+      await waitFor(() => client.activeCalls.isNotEmpty);
+      final CallSession call = await client
+          .handlePushIncomingCall(CallRingParams.fromSseData(ring(), callId: 'call_2'));
 
-      await older.destroy();
-      await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(client.activeCalls, {'call_2': newer});
+      expect(client.activeCalls, {'call_2': call});
+      await waitFor(() => server.events('session.connect').isNotEmpty);
+      await pumpEventQueue();
+      expect(server.events('session.connect'), hasLength(1));
+    });
+  });
+
+  test('a ring without a token waits for the push', () async {
+    await withClient((client) async {
+      final List<CallRingParams> rings = <CallRingParams>[];
+      client.onCallRing.listen(rings.add);
+      backend.emitSse('call.ring', ring()..remove('call_token'));
+      await waitFor(() => rings.isNotEmpty);
+      expect(client.activeCalls, isEmpty);
     });
   });
 

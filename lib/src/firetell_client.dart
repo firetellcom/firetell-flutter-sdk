@@ -187,7 +187,11 @@ class FiretellClient {
         'wss://${_baseUrl.replaceFirst(RegExp(r'^https?://'), '')}/ws',
   );
   late final RealtimeEvents _events = RealtimeEvents(
-    onIncomingCall: _callManager.handleRing,
+    onIncomingCall: (CallRingParams params) {
+      // Without a token, only the push for this call can open it
+      if (params.callToken.isEmpty) return;
+      _callManager.handleIncomingCall(params).ignore();
+    },
     onCallOver: _callManager.closeCall,
     onConnectionRejected: (Exception error) {
       _session = null;
@@ -383,12 +387,18 @@ class FiretellClient {
     required String callId,
     CallInformation callInformation = const CallInformation(),
   }) =>
-      _callManager.createCallSession(
+      _callManager.handleIncomingCall(CallRingParams(
+        callId: callId,
         callToken: callToken,
         wsUrl: wsUrl,
-        callId: callId,
-        callInformation: callInformation,
-      );
+        callerNumber: callInformation.from,
+        callerName: callInformation.fromName,
+        callerAvatar: callInformation.fromAvatar,
+        calleeNumber: callInformation.to,
+        isTransfer: callInformation.isTransfer,
+        transferReason: callInformation.transferReason,
+        isVideo: callInformation.isVideo,
+      ));
 
   /// Initiate a new outbound call.
   ///
@@ -416,7 +426,7 @@ class FiretellClient {
   /// await call.accept();
   /// ```
   Future<CallSession> handlePushIncomingCall(CallRingParams params) =>
-      _callManager.openIncomingCall(params);
+      _callManager.handleIncomingCall(params);
 
   /// Send a call transfer via WebSocket or REST API fallback.
   Future<void> sendTransfer(

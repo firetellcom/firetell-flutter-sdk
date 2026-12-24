@@ -20,6 +20,9 @@ class SignalingConfig {
   /// Max time to create the SDP offer, and to open the WebSocket, of a call.
   static Duration outboundStepTimeout = _outboundStepTimeout;
 
+  /// Max time an accepted call waits for the caller's SDP offer.
+  static Duration callerOfferTimeout = _callerOfferTimeout;
+
   static Duration reconnectBaseDelay = _reconnectBaseDelay;
   static Duration reconnectMaxDelay = _reconnectMaxDelay;
 
@@ -34,6 +37,7 @@ class SignalingConfig {
   static const _idleTimeout = Duration(seconds: 60);
   static const _reconnectWindow = Duration(seconds: 14);
   static const _outboundStepTimeout = Duration(seconds: 30);
+  static const _callerOfferTimeout = Duration(seconds: 15);
   static const _reconnectBaseDelay = Duration(milliseconds: 500);
   static const _reconnectMaxDelay = Duration(seconds: 4);
 
@@ -44,6 +48,7 @@ class SignalingConfig {
     idleTimeout = _idleTimeout;
     reconnectWindow = _reconnectWindow;
     outboundStepTimeout = _outboundStepTimeout;
+    callerOfferTimeout = _callerOfferTimeout;
     reconnectBaseDelay = _reconnectBaseDelay;
     reconnectMaxDelay = _reconnectMaxDelay;
   }
