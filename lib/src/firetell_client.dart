@@ -115,28 +115,25 @@ class FiretellClient {
   // ─── Event Streams ─────────────────────────────────────────────────
 
   /// Incoming call ring notification (from SSE stream).
-  Stream<CallRingParams> get onCallRing => _events.callRing.stream;
-
-  /// Incoming call offer with SDP ready (CallSession has WS connected).
-  Stream<CallSession> get onCallOffer => _events.callOffer.stream;
+  Stream<CallRingParams> get onCallRing => _events.callRing;
 
   /// New call created in workspace.
-  Stream<Map<String, dynamic>> get onCallCreated => _events.callCreated.stream;
+  Stream<Map<String, dynamic>> get onCallCreated => _events.callCreated;
 
   /// Call started (ringing at destination).
-  Stream<Map<String, dynamic>> get onCallStarted => _events.callStarted.stream;
+  Stream<Map<String, dynamic>> get onCallStarted => _events.callStarted;
 
   /// Call answered.
-  Stream<Map<String, dynamic>> get onCallAnswered => _events.callAnswered.stream;
+  Stream<Map<String, dynamic>> get onCallAnswered => _events.callAnswered;
 
   /// Call ended.
-  Stream<Map<String, dynamic>> get onCallEnded => _events.callEnded.stream;
+  Stream<Map<String, dynamic>> get onCallEnded => _events.callEnded;
 
   /// Call canceled (before answer).
-  Stream<Map<String, dynamic>> get onCallCanceled => _events.callCanceled.stream;
+  Stream<Map<String, dynamic>> get onCallCanceled => _events.callCanceled;
 
   /// Agent state changed.
-  Stream<Map<String, dynamic>> get onAgentState => _events.agentState.stream;
+  Stream<Map<String, dynamic>> get onAgentState => _events.agentState;
 
   /// Session state changed (null on logout/destroy).
   Stream<Session?> get onSession => _sessionController.stream;
@@ -145,19 +142,19 @@ class FiretellClient {
   Stream<Object> get onError => _errorController.stream;
 
   /// SSE connection state changes.
-  Stream<SseConnectionState> get onConnectionState => _events.connectionState.stream;
+  Stream<SseConnectionState> get onConnectionState => _events.connectionState;
 
   /// Inbound SMS/MMS message received from customer.
-  Stream<MessageReceivedEvent> get onMessageReceived => _events.messageReceived.stream;
+  Stream<MessageReceivedEvent> get onMessageReceived => _events.messageReceived;
 
   /// Outbound SMS/MMS message sent by any agent in the workspace/team.
-  Stream<MessageSentEvent> get onMessageSent => _events.messageSent.stream;
+  Stream<MessageSentEvent> get onMessageSent => _events.messageSent;
 
   /// Message carrier delivery status updated (`queued`, `sent`, `delivered`, `failed`).
-  Stream<MessageUpdatedEvent> get onMessageUpdated => _events.messageUpdated.stream;
+  Stream<MessageUpdatedEvent> get onMessageUpdated => _events.messageUpdated;
 
   /// Conversation thread updated (status, assignment, unread count, or last message).
-  Stream<ConversationUpdatedEvent> get onConversationUpdated => _events.conversationUpdated.stream;
+  Stream<ConversationUpdatedEvent> get onConversationUpdated => _events.conversationUpdated;
 
   // ─── Private State ─────────────────────────────────────────────────
 

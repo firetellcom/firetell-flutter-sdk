@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
 
-import '../call/session/call_session.dart';
 import '../data/conversations/conversations_model.dart';
 import '../models/call_ring_params.dart';
 import 'sse_stream_client.dart';
@@ -23,36 +22,49 @@ class RealtimeEvents {
   /// The server refused the stream and it will not be reopened.
   final void Function(Exception error) onConnectionRejected;
 
-  final StreamController<CallRingParams> callRing = StreamController<CallRingParams>.broadcast();
-  final StreamController<CallSession> callOffer = StreamController<CallSession>.broadcast();
-  final StreamController<Map<String, dynamic>> callCreated = StreamController<Map<String, dynamic>>.broadcast();
-  final StreamController<Map<String, dynamic>> callStarted = StreamController<Map<String, dynamic>>.broadcast();
-  final StreamController<Map<String, dynamic>> callAnswered = StreamController<Map<String, dynamic>>.broadcast();
-  final StreamController<Map<String, dynamic>> callEnded = StreamController<Map<String, dynamic>>.broadcast();
-  final StreamController<Map<String, dynamic>> callCanceled = StreamController<Map<String, dynamic>>.broadcast();
-  final StreamController<Map<String, dynamic>> agentState = StreamController<Map<String, dynamic>>.broadcast();
-  final StreamController<MessageReceivedEvent> messageReceived = StreamController<MessageReceivedEvent>.broadcast();
-  final StreamController<MessageSentEvent> messageSent = StreamController<MessageSentEvent>.broadcast();
-  final StreamController<MessageUpdatedEvent> messageUpdated = StreamController<MessageUpdatedEvent>.broadcast();
-  final StreamController<ConversationUpdatedEvent> conversationUpdated =
-      StreamController<ConversationUpdatedEvent>.broadcast();
-  final StreamController<SseConnectionState> connectionState = StreamController<SseConnectionState>.broadcast();
+  /// Every server event, as the server sent it.
+  final StreamController<Map<String, dynamic>> _eventController =
+      StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<SseConnectionState> _stateController =
+      StreamController<SseConnectionState>.broadcast();
 
   SseStreamClient? _sseClient;
   bool _isConnected = false;
 
   bool get isConnected => _isConnected;
 
+  Stream<SseConnectionState> get connectionState => _stateController.stream;
+
+  Stream<CallRingParams> get callRing => _on('call.ring').map(_callRingParams);
+  Stream<Map<String, dynamic>> get callCreated => _on('call.created');
+  Stream<Map<String, dynamic>> get callStarted => _on('call.started');
+  Stream<Map<String, dynamic>> get callAnswered => _on('call.answered');
+  Stream<Map<String, dynamic>> get callEnded => _on('call.ended');
+  Stream<Map<String, dynamic>> get callCanceled => _on('call.canceled');
+  Stream<Map<String, dynamic>> get agentState =>
+      _eventController.stream.where((Map<String, dynamic> event) =>
+          event['event'] == 'agent.state' ||
+          event['event'] == 'agent.state.forced');
+  Stream<MessageReceivedEvent> get messageReceived =>
+      _on('message.received').map(MessageReceivedEvent.fromJson);
+  Stream<MessageSentEvent> get messageSent =>
+      _on('message.sent').map(MessageSentEvent.fromJson);
+  Stream<MessageUpdatedEvent> get messageUpdated =>
+      _on('message.updated').map(MessageUpdatedEvent.fromJson);
+  Stream<ConversationUpdatedEvent> get conversationUpdated =>
+      _on('conversation.updated').map(ConversationUpdatedEvent.fromJson);
+
+  Stream<Map<String, dynamic>> _on(String name) => _eventController.stream
+      .where((Map<String, dynamic> event) => event['event'] == name);
+
   void connect({required String url, required String token}) {
     close();
     final SseStreamClient sseClient = SseStreamClient(url: url, token: token);
     _sseClient = sseClient;
-    sseClient.events.listen(
-      (Map<String, dynamic> event) => _dispatch('${event['event']}', event),
-    );
+    sseClient.events.listen(_onEvent);
     sseClient.connectionState.listen((SseConnectionState state) {
       _isConnected = state == SseConnectionState.connected;
-      _emit(connectionState, state);
+      if (!_stateController.isClosed) _stateController.add(state);
     });
     sseClient.receiveEvents();
   }
@@ -67,45 +79,26 @@ class RealtimeEvents {
     if (event != 'message.received' && event != 'conversation.updated') {
       return false;
     }
-    _dispatch(event!, data);
+    _onEvent(<String, dynamic>{...data, 'event': event});
     return true;
   }
 
-  void _dispatch(String event, Map<String, dynamic> data) {
-    switch (event) {
+  /// Passes the event to the app, then does the SDK's own part.
+  void _onEvent(Map<String, dynamic> event) {
+    if (_eventController.isClosed) return;
+    _eventController.add(event);
+
+    switch (event['event']) {
       case 'call.ring':
-        final CallRingParams params =
-            CallRingParams.fromSseData(data, callId: _callIdIn(data));
-        _emit(callRing, params);
-        onIncomingCall(params);
-      case 'call.created':
-        _emit(callCreated, data);
-      case 'call.started':
-        _emit(callStarted, data);
-      case 'call.answered':
-        _emit(callAnswered, data);
-      case 'call.ended':
-        onCallOver(_callIdIn(data));
-        _emit(callEnded, data);
-      case 'call.canceled':
-        onCallOver(_callIdIn(data));
-        _emit(callCanceled, data);
-      case 'agent.state' || 'agent.state.forced':
-        _emit(agentState, data);
-      case 'message.received':
-        _emit(messageReceived, MessageReceivedEvent.fromJson(data));
-      case 'message.sent':
-        _emit(messageSent, MessageSentEvent.fromJson(data));
-      case 'message.updated':
-        _emit(messageUpdated, MessageUpdatedEvent.fromJson(data));
-      case 'conversation.updated':
-        _emit(conversationUpdated, ConversationUpdatedEvent.fromJson(data));
+        onIncomingCall(_callRingParams(event));
+      case 'call.ended' || 'call.canceled':
+        onCallOver(_callIdIn(event));
       case 'system.error':
-        developer.log('SSE system error: $data', name: 'FiretellSDK');
-        if (data['code'] == 'SSE_LIMIT_EXCEEDED') {
+        developer.log('SSE system error: $event', name: 'FiretellSDK');
+        if (event['code'] == 'SSE_LIMIT_EXCEEDED') {
           _sseClient?.close();
           onConnectionRejected(
-            Exception(data['message'] ?? 'SSE connection limit exceeded'),
+            Exception(event['message'] ?? 'SSE connection limit exceeded'),
           );
         }
     }
@@ -121,27 +114,8 @@ class RealtimeEvents {
   /// Closes the server stream and every event stream.
   void dispose() {
     close();
-    for (final StreamController<Object> controller in <StreamController<Object>>[
-      callRing,
-      callOffer,
-      callCreated,
-      callStarted,
-      callAnswered,
-      callEnded,
-      callCanceled,
-      agentState,
-      messageReceived,
-      messageSent,
-      messageUpdated,
-      conversationUpdated,
-      connectionState,
-    ]) {
-      controller.close();
-    }
-  }
-
-  void _emit<T>(StreamController<T> controller, T event) {
-    if (!controller.isClosed) controller.add(event);
+    _eventController.close();
+    _stateController.close();
   }
 
   /// FCM nests the content in `data`, as a map or as a JSON string.
@@ -159,6 +133,9 @@ class RealtimeEvents {
 
   String? _eventNameIn(Object? source) =>
       source is Map ? source['event']?.toString() : null;
+
+  CallRingParams _callRingParams(Map<String, dynamic> event) =>
+      CallRingParams.fromSseData(event, callId: _callIdIn(event));
 
   String _callIdIn(Map<String, dynamic> data) {
     final Object? nested = data['data'];

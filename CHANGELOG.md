@@ -51,6 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `FiretellClient.activeCalls` returns a copy: ended calls leave it by themselves.
 - **Breaking:** `prepareOffer()` is no longer public: `makeOutboundCall` does this step
   itself.
+- **Breaking:** `FiretellClient.onCallOffer` is removed: it never reported anything. Listen
+  to `onCallRing` for incoming calls.
 - **Breaking:** the `ClientEvent` and `CallEvent` enums are removed: nothing used them. Use
   the `on...` streams of `FiretellClient` and `CallSession`.
 
