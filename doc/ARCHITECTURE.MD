@@ -27,6 +27,7 @@ firetell_flutter_sdk/
 │       │   └── ice_server_cache.dart       # Local ICE server cache
 │       ├── realtime/
 │       │   ├── realtime_events.dart        # Server events → typed streams
+│       │   ├── sse_events.dart             # SSE event names
 │       │   └── sse_stream_client.dart      # SSE via HTTP with reconnect
 │       ├── constants/
 │       │   ├── api_endpoints.dart          # REST API endpoints

@@ -4,6 +4,7 @@ import 'dart:developer' as developer;
 
 import '../data/conversations/conversations_model.dart';
 import '../models/call_ring_params.dart';
+import 'sse_events.dart';
 import 'sse_stream_client.dart';
 
 /// Turns server events (SSE and push) into typed streams.
@@ -35,24 +36,24 @@ class RealtimeEvents {
 
   Stream<SseConnectionState> get connectionState => _stateController.stream;
 
-  Stream<CallRingParams> get callRing => _on('call.ring').map(_callRingParams);
-  Stream<Map<String, dynamic>> get callCreated => _on('call.created');
-  Stream<Map<String, dynamic>> get callStarted => _on('call.started');
-  Stream<Map<String, dynamic>> get callAnswered => _on('call.answered');
-  Stream<Map<String, dynamic>> get callEnded => _on('call.ended');
-  Stream<Map<String, dynamic>> get callCanceled => _on('call.canceled');
+  Stream<CallRingParams> get callRing => _on(SseEvents.callRing).map(_callRingParams);
+  Stream<Map<String, dynamic>> get callCreated => _on(SseEvents.callCreated);
+  Stream<Map<String, dynamic>> get callStarted => _on(SseEvents.callStarted);
+  Stream<Map<String, dynamic>> get callAnswered => _on(SseEvents.callAnswered);
+  Stream<Map<String, dynamic>> get callEnded => _on(SseEvents.callEnded);
+  Stream<Map<String, dynamic>> get callCanceled => _on(SseEvents.callCanceled);
   Stream<Map<String, dynamic>> get agentState =>
       _eventController.stream.where((Map<String, dynamic> event) =>
-          event['event'] == 'agent.state' ||
-          event['event'] == 'agent.state.forced');
+          event['event'] == SseEvents.agentState ||
+          event['event'] == SseEvents.agentStateForced);
   Stream<MessageReceivedEvent> get messageReceived =>
-      _on('message.received').map(MessageReceivedEvent.fromJson);
+      _on(SseEvents.messageReceived).map(MessageReceivedEvent.fromJson);
   Stream<MessageSentEvent> get messageSent =>
-      _on('message.sent').map(MessageSentEvent.fromJson);
+      _on(SseEvents.messageSent).map(MessageSentEvent.fromJson);
   Stream<MessageUpdatedEvent> get messageUpdated =>
-      _on('message.updated').map(MessageUpdatedEvent.fromJson);
+      _on(SseEvents.messageUpdated).map(MessageUpdatedEvent.fromJson);
   Stream<ConversationUpdatedEvent> get conversationUpdated =>
-      _on('conversation.updated').map(ConversationUpdatedEvent.fromJson);
+      _on(SseEvents.conversationUpdated).map(ConversationUpdatedEvent.fromJson);
 
   Stream<Map<String, dynamic>> _on(String name) => _eventController.stream
       .where((Map<String, dynamic> event) => event['event'] == name);
@@ -76,7 +77,7 @@ class RealtimeEvents {
         _eventNameIn(data) ??
         _eventNameIn(payload['message_data']) ??
         _eventNameIn(payload['conversation_data']);
-    if (event != 'message.received' && event != 'conversation.updated') {
+    if (event != SseEvents.messageReceived && event != SseEvents.conversationUpdated) {
       return false;
     }
     _onEvent(<String, dynamic>{...data, 'event': event});
@@ -89,11 +90,11 @@ class RealtimeEvents {
     _eventController.add(event);
 
     switch (event['event']) {
-      case 'call.ring':
+      case SseEvents.callRing:
         onIncomingCall(_callRingParams(event));
-      case 'call.ended' || 'call.canceled':
+      case SseEvents.callEnded || SseEvents.callCanceled:
         onCallOver(_callIdIn(event));
-      case 'system.error':
+      case SseEvents.systemError:
         developer.log('SSE system error: $event', name: 'FiretellSDK');
         if (event['code'] == 'SSE_LIMIT_EXCEEDED') {
           _sseClient?.close();
