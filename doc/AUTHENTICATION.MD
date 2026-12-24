@@ -91,11 +91,7 @@ client.onConnectionState.listen((state) {
     case SseConnectionState.connected:
       print('Connected ✅');
     case SseConnectionState.disconnected:
-      print('Disconnected');
-    case SseConnectionState.reconnecting:
-      print('Reconnecting...');
-    case SseConnectionState.error:
-      print('Connection error');
+      print('Disconnected'); // the SDK reconnects by itself
   }
 });
 
