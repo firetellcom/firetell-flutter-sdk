@@ -54,16 +54,24 @@ class SseStreamClient {
         final Stream<String> lines = response.stream
             .transform(const Utf8Decoder(allowMalformed: true))
             .transform(const LineSplitter());
-        String name = '';
+        String event = '';
         String data = '';
         await for (final String line in lines) {
           if (line.startsWith('event:')) {
-            name = line.substring(6).trim();
+            event = line.substring(6).trim();
           } else if (line.startsWith('data:')) {
             data += line.substring(5);
           } else if (line.isEmpty) {
-            _addEvent(name, data);
-            name = '';
+            try {
+              final Object? json = jsonDecode(data);
+              if (json is Map<String, dynamic>) {
+                if (event.isNotEmpty) json['event'] = event;
+                _eventController.add(json);
+              }
+            } on FormatException {
+              // Not JSON, for example a ping: skip it
+            }
+            event = '';
             data = '';
           }
         }
@@ -77,19 +85,6 @@ class SseStreamClient {
       _httpClient = http.Client(); // a closed one cannot be used again
       _stateController.add(SseConnectionState.disconnected);
       await Future<void>.delayed(reconnectDelay);
-    }
-  }
-
-  /// Every event of the server is a JSON object; anything else is skipped.
-  void _addEvent(String name, String data) {
-    try {
-      final Object? json = jsonDecode(data);
-      if (json is Map<String, dynamic>) {
-        if (name.isNotEmpty) json['event'] = name; // the `event:` line
-        _eventController.add(json);
-      }
-    } on FormatException {
-      return;
     }
   }
 
