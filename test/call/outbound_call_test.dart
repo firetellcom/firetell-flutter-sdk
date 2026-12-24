@@ -283,8 +283,9 @@ void main() {
       Future<void> Function(OutboundCall call) body,
     ) =>
         withCall((OutboundCall call, FiretellClient client) async {
-          ringback = <bool>[];
-          call.onRingback.listen(ringback.add);
+          ringback = <bool>[call.isRingbackNeeded.value];
+          call.isRingbackNeeded.addListener(
+              () => ringback.add(call.isRingbackNeeded.value));
           await pumpEventQueue();
           expect(ringback, <bool>[true]);
           await body(call);
@@ -319,12 +320,11 @@ void main() {
       });
     });
 
-    test('stops when the call ends, and its stream closes', () async {
+    test('stops when the call ends', () async {
       await withRingback((OutboundCall call) async {
         await call.hangup();
         await waitFor(() => ringback.length == 2);
         expect(ringback, <bool>[true, false]);
-        expect(await call.onRingback.toList(), <bool>[false]);
       });
     });
   });

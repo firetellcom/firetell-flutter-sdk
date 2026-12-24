@@ -12,23 +12,11 @@ class OutboundCall extends CallSession {
 
   final CallsRepository callsRepository;
 
-  final StreamController<bool> _ringbackController =
-      StreamController<bool>.broadcast();
-  bool _isRingbackNeeded = false;
-
-  /// Whether the app should play its own ringback tone while the callee rings
-  /// (true = play, false = stop). It starts with the current value.
+  /// Whether the app should play its own ringback tone right now.
   ///
-  /// It turns false, and closes, once the network sends its own waiting sound,
-  /// the callee answers or the call ends.
-  Stream<bool> get onRingback => Stream<bool>.multi((
-        MultiStreamController<bool> listener,
-      ) {
-        listener.add(_isRingbackNeeded);
-        listener
-            .addStream(_ringbackController.stream)
-            .whenComplete(listener.close);
-      });
+  /// True while the callee rings. False once the network sends its own waiting
+  /// sound, the callee answers or the call ends.
+  final ValueNotifier<bool> isRingbackNeeded = ValueNotifier<bool>(false);
 
   /// Dials. Completes once the offer is sent, throws if any step fails.
   Future<void> start(MakeCallPayload payload) async {
@@ -59,8 +47,7 @@ class OutboundCall extends CallSession {
 
       // 5. Send the offer: the callee's phone starts ringing
       _webSocket.send(WsEvents.callOffer, <String, dynamic>{'sdp': offer.sdp});
-      _isRingbackNeeded = true;
-      _ringbackController.add(true);
+      isRingbackNeeded.value = true;
     } catch (_) {
       unawaited(cancelOutboundCall());
       rethrow;
@@ -95,7 +82,7 @@ class OutboundCall extends CallSession {
       final RTCSessionDescription earlyMedia = RTCSessionDescription(
           serverMessage.data?['sdp'] as String, 'pranswer');
       await _webrtc.setRemoteDescription(earlyMedia);
-      _stopRingback();
+      isRingbackNeeded.value = false;
     } catch (_) {}
   }
 
@@ -105,7 +92,7 @@ class OutboundCall extends CallSession {
 
     final RTCSessionDescription answer =
         RTCSessionDescription(serverMessage.data?['sdp'] as String?, 'answer');
-    _stopRingback();
+    isRingbackNeeded.value = false;
     _changeState(CallState.answered, data: serverMessage.data);
 
     try {
@@ -120,19 +107,9 @@ class OutboundCall extends CallSession {
     }
   }
 
-  // ─── Ringback ──────────────────────────────────────────────────────
-
-  void _stopRingback() {
-    if (_ringbackController.isClosed) return;
-    _isRingbackNeeded = false;
-    _ringbackController
-      ..add(false)
-      ..close();
-  }
-
   @override
   void _closeMedia() {
-    _stopRingback();
+    isRingbackNeeded.value = false;
     super._closeMedia();
   }
 }

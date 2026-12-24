@@ -72,9 +72,11 @@ The SDK does not play a sound while the callee rings: it tells the app when to.
 `player` stands for the audio player of your app.
 
 ```dart
-final subscription = call.onRingback.listen((shouldPlay) {
-  shouldPlay ? player.play() : player.stop();
-});
+void updateRingback() =>
+    call.isRingbackNeeded.value ? player.play() : player.stop();
+
+updateRingback(); // the callee is already ringing
+call.isRingbackNeeded.addListener(updateRingback); // later changes
 ```
 
 It turns `false` once the network sends its own waiting sound, the callee answers or
