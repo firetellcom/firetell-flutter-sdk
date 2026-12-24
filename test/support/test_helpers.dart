@@ -5,8 +5,8 @@ import 'dart:convert';
 String fakeJwt({int expiresAtSeconds = 4102444800, String subject = 'agent_1'}) {
   String encode(Map<String, dynamic> part) =>
       base64Url.encode(utf8.encode(jsonEncode(part))).replaceAll('=', '');
-  return '${encode({'alg': 'HS256'})}.'
-      '${encode({
+  return '${encode(<String, dynamic>{'alg': 'HS256'})}.'
+      '${encode(<String, dynamic>{
         'sub': subject,
         'domain': 'ws_test.firetell.app',
         'exp': expiresAtSeconds,

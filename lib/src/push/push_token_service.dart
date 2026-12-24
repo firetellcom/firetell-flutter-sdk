@@ -31,14 +31,14 @@ class PushTokenService {
     String? appVersion,
     String? deviceModel,
   }) async {
-    final uri = Uri.parse('$baseUrl/api/v1/me/devices/voip-push-token');
-    final response = await http.post(
+    final Uri uri = Uri.parse('$baseUrl/api/v1/me/devices/voip-push-token');
+    final http.Response response = await http.post(
       uri,
-      headers: {
+      headers: <String, String>{
         'Authorization': 'Bearer $jwt',
         'Content-Type': 'application/json',
       },
-      body: jsonEncode({
+      body: jsonEncode(<String, String>{
         'push_token': pushToken,
         'device_id': deviceId,
         'platform': platform,
@@ -67,15 +67,15 @@ class PushTokenService {
     required String deviceId,
     required String platform,
   }) async {
-    final uri =
+    final Uri uri =
         Uri.parse('$baseUrl/api/v1/me/devices/notification-push-token');
-    final response = await http.post(
+    final http.Response response = await http.post(
       uri,
-      headers: {
+      headers: <String, String>{
         'Authorization': 'Bearer $jwt',
         'Content-Type': 'application/json',
       },
-      body: jsonEncode({
+      body: jsonEncode(<String, String>{
         'notification_push_token': notificationToken,
         'device_id': deviceId,
         'platform': platform,
@@ -99,14 +99,14 @@ class PushTokenService {
     required String jwt,
     required String deviceId,
   }) async {
-    final uri = Uri.parse('$baseUrl/api/v1/me/logout');
-    final response = await http.post(
+    final Uri uri = Uri.parse('$baseUrl/api/v1/me/logout');
+    final http.Response response = await http.post(
       uri,
-      headers: {
+      headers: <String, String>{
         'Authorization': 'Bearer $jwt',
         'Content-Type': 'application/json',
       },
-      body: jsonEncode({
+      body: jsonEncode(<String, String>{
         'device_id': deviceId,
       }),
     );

@@ -42,7 +42,8 @@ class CallWebSocketService {
 
   final StreamController<
           ({SignalingStatus status, int attempt, int? closeCode})>
-      _statusController = StreamController.broadcast();
+      _statusController = StreamController<
+          ({SignalingStatus status, int attempt, int? closeCode})>.broadcast();
 
   WebSocketChannel? _channel;
   StreamSubscription<dynamic>? _subscription;
@@ -76,7 +77,7 @@ class CallWebSocketService {
   /// Sends an event, or queues it (up to 50) while reconnecting.
   void send(String event, [Map<String, dynamic>? data]) {
     final WsEventMessage message =
-        WsEventMessage(event: event, data: data ?? {});
+        WsEventMessage(event: event, data: data ?? <String, dynamic>{});
     final WebSocketChannel? channel = _channel;
     if (channel != null && _isReady) {
       channel.sink.add(jsonEncode(message.toJson()));
@@ -184,7 +185,8 @@ class CallWebSocketService {
     );
 
     try {
-      await Future.any<void>([channel.ready, authenticated.future]);
+      await Future.any<void>(
+          <Future<void>>[channel.ready, authenticated.future]);
     } catch (e) {
       if (identical(_channel, channel)) _detachChannel(channel);
       fail(e);
@@ -226,7 +228,7 @@ class CallWebSocketService {
         token = fallbackToken;
       }
     }
-    return {
+    return <String, dynamic>{
       'call_token': token,
       if (isReconnect && callId != null) 'call_id': callId,
       if (isReconnect) 'reconnect': true,

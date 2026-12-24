@@ -43,7 +43,8 @@ class CallWebrtcService {
     required List<Map<String, dynamic>> iceServers,
     required bool video,
   }) async {
-    final RTCPeerConnection peerConnection = await createPeerConnection({
+    final RTCPeerConnection peerConnection =
+        await createPeerConnection(<String, dynamic>{
       'iceServers': iceServers.isNotEmpty ? iceServers : defaultIceServers,
       'sdpSemantics': 'unified-plan',
     });
@@ -74,7 +75,7 @@ class CallWebrtcService {
     peerConnection.onTrack = _handleRemoteTrack;
 
     final MediaStream localStream = await navigator.mediaDevices
-        .getUserMedia({'audio': true, 'video': video});
+        .getUserMedia(<String, dynamic>{'audio': true, 'video': video});
     if (!identical(_peerConnection, peerConnection)) {
       _releaseStream(localStream);
       throw StateError('Call ended while opening media');
@@ -110,16 +111,16 @@ class CallWebrtcService {
   /// Creates a local offer that already contains the ICE candidates.
   Future<RTCSessionDescription> createOffer() async {
     final RTCPeerConnection peerConnection = _peerConnection!;
-    await peerConnection
-        .setLocalDescription(await peerConnection.createOffer({}));
+    await peerConnection.setLocalDescription(
+        await peerConnection.createOffer(<String, dynamic>{}));
     return _waitForIceCandidates(peerConnection);
   }
 
   /// Creates a local answer that already contains the ICE candidates.
   Future<RTCSessionDescription> createAnswer() async {
     final RTCPeerConnection peerConnection = _peerConnection!;
-    await peerConnection
-        .setLocalDescription(await peerConnection.createAnswer({}));
+    await peerConnection.setLocalDescription(
+        await peerConnection.createAnswer(<String, dynamic>{}));
     return _waitForIceCandidates(peerConnection);
   }
 

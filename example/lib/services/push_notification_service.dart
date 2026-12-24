@@ -35,7 +35,7 @@ class PushNotificationService {
     required FiretellClient client,
   }) async {
     // 1. Request permission (iOS requires explicit permission)
-    final settings = await _messaging.requestPermission(
+    final NotificationSettings settings = await _messaging.requestPermission(
       alert: true,
       badge: true,
       sound: true,
@@ -48,15 +48,16 @@ class PushNotificationService {
     }
 
     // 2. Get tokens
-    final deviceId = await DeviceIdHelper.getOrCreate();
-    final isIOS = !kIsWeb && Platform.isIOS;
+    final String deviceId = await DeviceIdHelper.getOrCreate();
+    final bool isIOS = !kIsWeb && Platform.isIOS;
 
     String? voipToken;
     if (isIOS) {
       // iOS: Apple PushKit VoIP token (raw 64-char hex string)
       // Handled natively by flutter_callkit_incoming via PKPushRegistry
       try {
-        final token = await FlutterCallkitIncoming.getDevicePushTokenVoIP();
+        final String? token =
+            await FlutterCallkitIncoming.getDevicePushTokenVoIP();
         if (token != null && token.isNotEmpty) {
           voipToken = token;
           debugPrint('iOS APNs VoIP Token: $voipToken');
@@ -82,7 +83,7 @@ class PushNotificationService {
     }
 
     // Register standard notification token (for call.canceled / call.ended)
-    final fcmToken = await _messaging.getToken();
+    final String? fcmToken = await _messaging.getToken();
     if (fcmToken != null && fcmToken.isNotEmpty) {
       debugPrint('FCM Notification Token: $fcmToken');
       await PushTokenService.registerNotificationPushToken(
@@ -95,7 +96,7 @@ class PushNotificationService {
     }
 
     // 3. Listen for token refresh
-    _messaging.onTokenRefresh.listen((newToken) async {
+    _messaging.onTokenRefresh.listen((String newToken) async {
       debugPrint('FCM token refreshed: $newToken');
       try {
         // Update notification token
@@ -136,7 +137,7 @@ class PushNotificationService {
     });
 
     // 6. Handle app opened from notification tap (terminated → foreground)
-    final initialMessage = await _messaging.getInitialMessage();
+    final RemoteMessage? initialMessage = await _messaging.getInitialMessage();
     if (initialMessage != null) {
       debugPrint('App opened from push: ${initialMessage.data}');
       client.handlePushEvent(initialMessage.data);
@@ -148,17 +149,19 @@ class PushNotificationService {
     Map<String, dynamic> data,
     FiretellClient client,
   ) async {
-    final event = data['event']?.toString();
-    final conversationId = data['conversation_id']?.toString() ??
+    final String? event = data['event']?.toString();
+    final String? conversationId = data['conversation_id']?.toString() ??
         (event == 'conversation.updated' ? data['id']?.toString() : null);
 
     if (conversationId != null && conversationId.isNotEmpty) {
       try {
-        final conversation = await client.getConversation(conversationId);
-        final nav = ColdStartCallHandler.navigatorKey?.currentState;
+        final Conversation conversation =
+            await client.getConversation(conversationId);
+        final NavigatorState? nav =
+            ColdStartCallHandler.navigatorKey?.currentState;
         if (nav != null) {
           nav.push(
-            MaterialPageRoute(
+            MaterialPageRoute<void>(
               builder: (_) => ChatScreen(
                 client: client,
                 conversation: conversation,
@@ -181,16 +184,16 @@ class PushNotificationService {
     // Dispatch SMS conversation push events (message.received, conversation.updated)
     client.handlePushEvent(message.data);
 
-    final event = message.data['event'] as String?;
+    final String? event = message.data['event'] as String?;
 
     if (event == 'call.canceled' || event == 'call.ended') {
-      final callId = message.data['call_id'] as String?;
+      final String? callId = message.data['call_id'] as String?;
       if (callId != null) {
         // Dismiss any pending incoming call UI
         FlutterCallkitIncoming.endCall(callId);
 
         // Cleanup SDK call if exists
-        final call = client.activeCalls[callId];
+        final CallSession? call = client.activeCalls[callId];
         if (call != null) {
           call.destroy(sendHangup: false);
         }
@@ -207,7 +210,7 @@ class PushNotificationService {
   /// Called from the top-level FCM background message handler.
   /// This runs in a SEPARATE ISOLATE — no access to client instance.
   static Future<void> showIncomingCallFromPush(CallRingParams params) async {
-    final callKitParams = CallKitParams(
+    final CallKitParams callKitParams = CallKitParams(
       id: params.callId,
       nameCaller: params.callerName.isNotEmpty
           ? params.callerName

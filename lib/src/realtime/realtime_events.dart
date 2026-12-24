@@ -23,20 +23,20 @@ class RealtimeEvents {
   /// The server refused the stream and it will not be reopened.
   final void Function(Exception error) onConnectionRejected;
 
-  final callRing = StreamController<CallRingParams>.broadcast();
-  final callOffer = StreamController<CallSession>.broadcast();
-  final callCreated = StreamController<Map<String, dynamic>>.broadcast();
-  final callStarted = StreamController<Map<String, dynamic>>.broadcast();
-  final callAnswered = StreamController<Map<String, dynamic>>.broadcast();
-  final callEnded = StreamController<Map<String, dynamic>>.broadcast();
-  final callCanceled = StreamController<Map<String, dynamic>>.broadcast();
-  final agentState = StreamController<Map<String, dynamic>>.broadcast();
-  final messageReceived = StreamController<MessageReceivedEvent>.broadcast();
-  final messageSent = StreamController<MessageSentEvent>.broadcast();
-  final messageUpdated = StreamController<MessageUpdatedEvent>.broadcast();
-  final conversationUpdated =
+  final StreamController<CallRingParams> callRing = StreamController<CallRingParams>.broadcast();
+  final StreamController<CallSession> callOffer = StreamController<CallSession>.broadcast();
+  final StreamController<Map<String, dynamic>> callCreated = StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> callStarted = StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> callAnswered = StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> callEnded = StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> callCanceled = StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> agentState = StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<MessageReceivedEvent> messageReceived = StreamController<MessageReceivedEvent>.broadcast();
+  final StreamController<MessageSentEvent> messageSent = StreamController<MessageSentEvent>.broadcast();
+  final StreamController<MessageUpdatedEvent> messageUpdated = StreamController<MessageUpdatedEvent>.broadcast();
+  final StreamController<ConversationUpdatedEvent> conversationUpdated =
       StreamController<ConversationUpdatedEvent>.broadcast();
-  final connectionState = StreamController<SseConnectionState>.broadcast();
+  final StreamController<SseConnectionState> connectionState = StreamController<SseConnectionState>.broadcast();
 
   SseStreamClient? _sseClient;
   bool _isConnected = false;

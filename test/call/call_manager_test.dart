@@ -20,12 +20,12 @@ void main() {
 
   setUp(() async {
     HttpOverrides.global = null; // the binding blocks real sockets
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues(<String, Object>{});
     backend = FakeBackend();
     server = FakeSignalingServer();
     webRtc = FakeWebRtc()..install();
     await server.start();
-    backend.reply('POST /api/v1/call-center/calls', {
+    backend.reply('POST /api/v1/call-center/calls', <String, String>{
       'call_id': 'call_1',
       'call_token': 'token_1',
       'ws_url': server.url,
@@ -49,27 +49,27 @@ void main() {
         client.destroy();
       });
 
-  Map<String, dynamic> ring() => {
+  Map<String, dynamic> ring() => <String, dynamic>{
         'call_id': 'call_2',
         'call_token': 'token_2',
         'ws_url': server.url,
-        'from': {'number': '+15550001', 'name': 'Alice'},
-        'to': {'number': '1001'},
+        'from': <String, String>{'number': '+15550001', 'name': 'Alice'},
+        'to': <String, String>{'number': '1001'},
       };
 
   test('outbound: offer first, then REST, WebSocket and call.offer', () async {
-    await withClient((client) async {
+    await withClient((FiretellClient client) async {
       final CallSession call =
           await client.makeOutboundCall(to: '1002', from: '1001');
       final List<CallState> states = <CallState>[];
-      call.onStateChange.listen((event) => states.add(event.state));
+      call.onStateChange.listen((({Map<String, dynamic>? data, String? reason, CallState state}) event) => states.add(event.state));
 
       expect(call.callId, 'call_1');
       expect(call.callState, CallState.initiated);
-      expect(client.activeCalls, {'call_1': call});
+      expect(client.activeCalls, <String, CallSession>{'call_1': call});
       expect(
         webRtc.methodNames,
-        containsAllInOrder([
+        containsAllInOrder(<dynamic>[
           'createPeerConnection',
           'getUserMedia',
           'addTrack',
@@ -79,12 +79,12 @@ void main() {
         ]),
       );
       await waitFor(() => server.events('call.offer').isNotEmpty);
-      expect(server.received.map((message) => message['event']),
-          ['session.connect', 'call.offer']);
-      expect(server.received.first['data'], {'call_token': 'token_1'});
-      expect(server.received.last['data'], {'sdp': FakeWebRtc.localSdp});
+      expect(server.received.map((Map<String, dynamic> message) => message['event']),
+          <String>['session.connect', 'call.offer']);
+      expect(server.received.first['data'], <String, String>{'call_token': 'token_1'});
+      expect(server.received.last['data'], <String, String>{'sdp': FakeWebRtc.localSdp});
 
-      server.send('call.answered', data: {'sdp': 'v=0 answer'});
+      server.send('call.answered', data: <String, dynamic>{'sdp': 'v=0 answer'});
       await waitFor(() => states.contains(CallState.answered));
       expect(call.callState, CallState.answered);
       webRtc.emitIceState('connected');
@@ -93,7 +93,7 @@ void main() {
           () => webRtc.callsTo('setRemoteDescription').isNotEmpty);
       expect(
         webRtc.callsTo('setRemoteDescription').single.arguments['description'],
-        {'sdp': 'v=0 answer', 'type': 'answer'},
+        <String, String>{'sdp': 'v=0 answer', 'type': 'answer'},
       );
 
       final List<MediaStream?> remoteStreams = <MediaStream?>[];
@@ -102,19 +102,19 @@ void main() {
       await waitFor(() => remoteStreams.isNotEmpty);
       expect(call.remoteStream?.id, 'remote_1');
 
-      server.send('call.ended', data: {'reason': 'normal'});
+      server.send('call.ended', data: <String, dynamic>{'reason': 'normal'});
       await waitFor(() => states.contains(CallState.ended));
       expect(call.active, isFalse);
       expect(call.localStream, isNull);
       expect(call.remoteStream, isNull);
       expect(webRtc.methodNames,
-          containsAll(['peerConnectionClose', 'trackDispose', 'streamDispose']));
+          containsAll(<dynamic>['peerConnectionClose', 'trackDispose', 'streamDispose']));
     });
   });
 
   test('outbound: denied microphone fails before the REST call', () async {
     webRtc.denyMicrophone = true;
-    await withClient((client) async {
+    await withClient((FiretellClient client) async {
       await expectLater(client.makeOutboundCall(to: '1002'), throwsA(anything));
       expect(backend.requests, isEmpty);
       await waitFor(() => webRtc.callsTo('peerConnectionClose').isNotEmpty);
@@ -122,7 +122,7 @@ void main() {
   });
 
   test('in-call controls reach the media and the server', () async {
-    await withClient((client) async {
+    await withClient((FiretellClient client) async {
       final CallSession call = await client.makeOutboundCall(to: '1002', isVideo: true);
 
       await call.mute();
@@ -137,19 +137,19 @@ void main() {
       expect(call.callState, CallState.active);
 
       await waitFor(() => server.events('call.unhold').isNotEmpty);
-      expect(server.received.skip(2), [
-        {'event': 'call.mute', 'data': {'muted': true}},
-        {'event': 'call.mute', 'data': {'muted': false}},
-        {'event': 'call.camera', 'data': {'muted': true}},
-        {'event': 'call.camera', 'data': {'muted': false}},
-        {'event': 'call.dtmf', 'data': {'digit': '5', 'duration': 250}},
-        {'event': 'call.hold', 'data': {'sdp': FakeWebRtc.localSdp}},
-        {'event': 'call.unhold', 'data': {'sdp': FakeWebRtc.localSdp}},
+      expect(server.received.skip(2), <Map<String, Object>>[
+        <String, Object>{'event': 'call.mute', 'data': <String, bool>{'muted': true}},
+        <String, Object>{'event': 'call.mute', 'data': <String, bool>{'muted': false}},
+        <String, Object>{'event': 'call.camera', 'data': <String, bool>{'muted': true}},
+        <String, Object>{'event': 'call.camera', 'data': <String, bool>{'muted': false}},
+        <String, Object>{'event': 'call.dtmf', 'data': <String, Object>{'digit': '5', 'duration': 250}},
+        <String, Object>{'event': 'call.hold', 'data': <String, String>{'sdp': FakeWebRtc.localSdp}},
+        <String, Object>{'event': 'call.unhold', 'data': <String, String>{'sdp': FakeWebRtc.localSdp}},
       ]);
       expect(
         webRtc.callsTo('mediaStreamTrackSetEnable').map((MethodCall change) =>
             (change.arguments['trackId'], change.arguments['enabled'])),
-        [
+        <(String, bool)>[
           ('local_audio', false),
           ('local_audio', true),
           ('local_video', false),
@@ -159,7 +159,7 @@ void main() {
       expect(
         webRtc.callsTo('rtpTransceiverSetDirection').map(
             (MethodCall change) => change.arguments['direction']),
-        ['sendonly', 'sendrecv'],
+        <String>['sendonly', 'sendrecv'],
       );
 
       await call.hangup();
@@ -168,13 +168,13 @@ void main() {
       expect(
         webRtc.callsTo('enableSpeakerphone').map(
             (MethodCall change) => change.arguments['enable']),
-        [true, false],
+        <bool>[true, false],
       );
     });
   });
 
   test('incoming: SSE ring opens a session that can be accepted', () async {
-    await withClient((client) async {
+    await withClient((FiretellClient client) async {
       final List<CallRingParams> rings = <CallRingParams>[];
       client.onCallRing.listen(rings.add);
       backend.emitSse('call.ring', ring());
@@ -185,31 +185,31 @@ void main() {
           client.activeCalls['call_2']! as IncomingCall;
       expect((call.from, call.to, call.fromName), ('+15550001', '1001', 'Alice'));
 
-      server.send('call.offer', data: {
-        'sdp': {'type': 'offer', 'sdp': 'v=0 offer a=setup:actpass'},
+      server.send('call.offer', data: <String, dynamic>{
+        'sdp': <String, String>{'type': 'offer', 'sdp': 'v=0 offer a=setup:actpass'},
       });
       await waitFor(() => call.callState == CallState.ringing);
       await call.accept();
 
       await waitFor(() => server.events('call.answer').isNotEmpty);
       expect(server.events('call.answer').single['data'],
-          {'sdp': FakeWebRtc.localSdp});
+          <String, String>{'sdp': FakeWebRtc.localSdp});
       expect(
         webRtc.methodNames,
         containsAllInOrder(
-            ['setRemoteDescription', 'createAnswer', 'setLocalDescription']),
+            <dynamic>['setRemoteDescription', 'createAnswer', 'setLocalDescription']),
       );
     });
   });
 
   for (final String event in <String>['call.ended', 'call.canceled']) {
     test('SSE $event closes and forgets the call', () async {
-      await withClient((client) async {
+      await withClient((FiretellClient client) async {
         backend.emitSse('call.ring', ring());
         await waitFor(() => server.events('session.connect').isNotEmpty);
         final CallSession call = client.activeCalls['call_2']!;
 
-        backend.emitSse(event, {'call_id': 'call_2'});
+        backend.emitSse(event, <String, dynamic>{'call_id': 'call_2'});
         await waitFor(() => client.activeCalls.isEmpty);
         expect(call.callState, CallState.ended);
       });
@@ -217,9 +217,9 @@ void main() {
   }
 
   test('hanging up locally forgets the call', () async {
-    await withClient((client) async {
+    await withClient((FiretellClient client) async {
       final CallSession call = await client.makeOutboundCall(to: '1002');
-      expect(client.activeCalls, {'call_1': call});
+      expect(client.activeCalls, <String, CallSession>{'call_1': call});
 
       await call.hangup();
       await waitFor(() => client.activeCalls.isEmpty);
@@ -228,7 +228,7 @@ void main() {
 
   test('a call that cannot connect is forgotten', () async {
     server.acceptConnections = false;
-    await withClient((client) async {
+    await withClient((FiretellClient client) async {
       await expectLater(client.makeOutboundCall(to: '1002'), throwsA(anything));
       await waitFor(() => client.activeCalls.isEmpty);
 
@@ -245,13 +245,13 @@ void main() {
   });
 
   test('a call announced by SSE and by a push is opened once', () async {
-    await withClient((client) async {
+    await withClient((FiretellClient client) async {
       backend.emitSse('call.ring', ring());
       await waitFor(() => client.activeCalls.isNotEmpty);
       final CallSession call = await client
           .handlePushIncomingCall(CallRingParams.fromSseData(ring(), callId: 'call_2'));
 
-      expect(client.activeCalls, {'call_2': call});
+      expect(client.activeCalls, <String, CallSession>{'call_2': call});
       await waitFor(() => server.events('session.connect').isNotEmpty);
       await pumpEventQueue();
       expect(server.events('session.connect'), hasLength(1));
@@ -259,7 +259,7 @@ void main() {
   });
 
   test('a ring without a token waits for the push', () async {
-    await withClient((client) async {
+    await withClient((FiretellClient client) async {
       final List<CallRingParams> rings = <CallRingParams>[];
       client.onCallRing.listen(rings.add);
       backend.emitSse('call.ring', ring()..remove('call_token'));
@@ -271,23 +271,23 @@ void main() {
   test('push call without ws_url uses the workspace WebSocket server',
       () async {
     backend.webSocketServers = <String>[server.url];
-    await withClient((client) async {
+    await withClient((FiretellClient client) async {
       final CallSession call = await client.handlePushIncomingCall(
         CallRingParams.fromFcmData(
-            const {'call_id': 'call_3', 'call_token': 'token_3'}),
+            const <String, dynamic>{'call_id': 'call_3', 'call_token': 'token_3'}),
       );
       expect(client.activeCalls['call_3'], call);
-      expect(server.received.single['data'], {'call_token': 'token_3'});
+      expect(server.received.single['data'], <String, String>{'call_token': 'token_3'});
     });
   });
 
   test('sendTransfer uses the WebSocket for an active call', () async {
-    await withClient((client) async {
+    await withClient((FiretellClient client) async {
       final CallSession call = await client.makeOutboundCall(to: '1002');
       await client.sendTransfer('call_1', '1003', reason: 'busy');
       await waitFor(() => server.events('call.transfer').isNotEmpty);
       expect(server.events('call.transfer').single['data'],
-          {'target': '1003', 'reason': 'busy'});
+          <String, String>{'target': '1003', 'reason': 'busy'});
       expect(call.callState, CallState.ended);
     });
   });

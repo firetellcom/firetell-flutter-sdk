@@ -27,19 +27,19 @@ class SignalingConfig {
   static Duration reconnectMaxDelay = _reconnectMaxDelay;
 
   /// Max events queued while signaling is reconnecting.
-  static const outboxLimit = 50;
+  static const int outboxLimit = 50;
 
   /// Custom close code used when the SDK drops a dead connection itself.
-  static const closeDeadConnection = 4000;
+  static const int closeDeadConnection = 4000;
 
-  static const _authTimeout = Duration(seconds: 3);
-  static const _pingInterval = Duration(seconds: 25);
-  static const _idleTimeout = Duration(seconds: 60);
-  static const _reconnectWindow = Duration(seconds: 14);
-  static const _outboundStepTimeout = Duration(seconds: 30);
-  static const _callerOfferTimeout = Duration(seconds: 15);
-  static const _reconnectBaseDelay = Duration(milliseconds: 500);
-  static const _reconnectMaxDelay = Duration(seconds: 4);
+  static const Duration _authTimeout = Duration(seconds: 3);
+  static const Duration _pingInterval = Duration(seconds: 25);
+  static const Duration _idleTimeout = Duration(seconds: 60);
+  static const Duration _reconnectWindow = Duration(seconds: 14);
+  static const Duration _outboundStepTimeout = Duration(seconds: 30);
+  static const Duration _callerOfferTimeout = Duration(seconds: 15);
+  static const Duration _reconnectBaseDelay = Duration(milliseconds: 500);
+  static const Duration _reconnectMaxDelay = Duration(seconds: 4);
 
   /// Restore production defaults.
   static void reset() {

@@ -63,15 +63,15 @@ class ColdStartCallHandler {
   /// Automatically navigate to the in-call screen if an active call exists
   /// and is not already displayed (e.g., when the user unlocks the device).
   static void checkAndNavigateToActiveCall() {
-    final call = activeCall;
+    final CallSession? call = activeCall;
     if (call == null || !call.active || isCallScreenPresented) return;
 
-    final nav = navigatorKey?.currentState;
+    final NavigatorState? nav = navigatorKey?.currentState;
     if (nav == null) return;
 
     isCallScreenPresented = true;
     nav.push(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (_) => call.isVideo
             ? VideoCallScreen(call: call)
             : CallScreen(call: call),
@@ -115,18 +115,18 @@ class ColdStartCallHandler {
   /// Uses `ws_url` + `call_token` directly from the push payload —
   /// no FiretellClient or stored credentials needed.
   static Future<void> _handleAccept(callkit.CallEventActionCallAccept event) async {
-    final callId = event.callKitParams.id;
-    final extra = event.callKitParams.extra;
+    final String callId = event.callKitParams.id;
+    final Map<String, dynamic>? extra = event.callKitParams.extra;
     if (extra == null) return;
 
     debugPrint('ColdStartCallHandler: Answering $callId');
 
     try {
-      final params = CallRingParams.fromMap(extra);
+      final CallRingParams params = CallRingParams.fromMap(extra);
 
       // ws_url and call_token come directly from the push payload
-      final wsUrl = params.wsUrl;
-      final callToken = params.callToken;
+      final String? wsUrl = params.wsUrl;
+      final String callToken = params.callToken;
 
       if (wsUrl == null || wsUrl.isEmpty || callToken.isEmpty) {
         debugPrint('ColdStartCallHandler: Missing ws_url or call_token');
@@ -135,9 +135,9 @@ class ColdStartCallHandler {
       }
 
       // Load cached ICE servers (workspace TURN) or fall back to defaults
-      final iceServers = await IceServerCache.load();
+      final List<Map<String, dynamic>> iceServers = await IceServerCache.load();
 
-      final call = IncomingCall.fromPush(
+      final IncomingCall call = IncomingCall.fromPush(
         iceServers: iceServers,
         callInformation: CallInformation(
           to: params.calleeNumber,
@@ -159,7 +159,7 @@ class ColdStartCallHandler {
       debugPrint('ColdStartCallHandler: Call $callId connected ✅');
 
       // Listen for call termination to reset activeCall state
-      call.onStateChange.listen((stateEvent) {
+      call.onStateChange.listen((({Map<String, dynamic>? data, String? reason, CallState state}) stateEvent) {
         if (stateEvent.state == CallState.ended ||
             stateEvent.state == CallState.error ||
             stateEvent.state == CallState.cancel) {
@@ -184,20 +184,20 @@ class ColdStartCallHandler {
 
   /// User declined from CallKit UI — fast HTTP reject using call_token.
   static Future<void> _handleDecline(callkit.CallEventActionCallDecline event) async {
-    final callId = event.callKitParams.id;
-    final extra = event.callKitParams.extra;
+    final String callId = event.callKitParams.id;
+    final Map<String, dynamic>? extra = event.callKitParams.extra;
     if (extra == null) return;
 
     debugPrint('ColdStartCallHandler: Declining $callId');
 
-    final callToken = extra['call_token'] as String?;
-    final wsUrl = extra['ws_url'] as String?;
+    final String? callToken = extra['call_token'] as String?;
+    final String? wsUrl = extra['ws_url'] as String?;
 
     if (callToken != null && wsUrl != null) {
       // Extract base URL from ws_url (wss://host/ws → https://host)
-      final baseUrl = _wsUrlToBaseUrl(wsUrl);
+      final String? baseUrl = _wsUrlToBaseUrl(wsUrl);
       if (baseUrl != null) {
-        final call = IncomingCall.fromPush(iceServers: []);
+        final IncomingCall call = IncomingCall.fromPush(iceServers: <Map<String, dynamic>>[]);
         call.callId = callId;
         await call.rejectViaHttp(
           baseUrl: baseUrl,
@@ -211,8 +211,8 @@ class ColdStartCallHandler {
   /// `wss://ws_123.firetell.app/ws` → `https://ws_123.firetell.app`
   static String? _wsUrlToBaseUrl(String wsUrl) {
     try {
-      final uri = Uri.parse(wsUrl);
-      final scheme = uri.scheme == 'wss' ? 'https' : 'http';
+      final Uri uri = Uri.parse(wsUrl);
+      final String scheme = uri.scheme == 'wss' ? 'https' : 'http';
       return '$scheme://${uri.host}${uri.port != 443 && uri.port != 80 ? ':${uri.port}' : ''}';
     } catch (_) {
       return null;

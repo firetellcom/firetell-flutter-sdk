@@ -25,8 +25,8 @@ void main() {
     server = FakeSignalingServer();
     webRtc = FakeWebRtc()..install();
     await server.start();
-    call = IncomingCall.fromPush(iceServers: const [])..callId = 'call_1';
-    events = [];
+    call = IncomingCall.fromPush(iceServers: const <Map<String, dynamic>>[])..callId = 'call_1';
+    events = <({Map<String, dynamic>? data, String? reason, CallState state})>[];
     call.onStateChange.listen(events.add);
     await call.connectSignaling(wsUrl: server.url, callToken: fakeJwt());
   });
@@ -37,22 +37,22 @@ void main() {
     webRtc.uninstall();
   });
 
-  Future<void> receive(String event, [Map<String, dynamic> data = const {}]) {
+  Future<void> receive(String event, [Map<String, dynamic> data = const <String, dynamic>{}]) {
     final int count = events.length;
     server.send(event, data: data);
     return waitFor(() => events.length > count);
   }
 
   Future<void> answer() async {
-    await receive('call.offer', {'sdp': 'v=0 offer', 'type': 'offer'});
+    await receive('call.offer', <String, dynamic>{'sdp': 'v=0 offer', 'type': 'offer'});
     await call.accept();
   }
 
   test('call.offer fills in the caller and rings', () async {
-    await receive('call.offer', {
+    await receive('call.offer', <String, dynamic>{
       'sdp': 'v=0 offer m=video 9',
       'type': 'offer',
-      'from': {'number': '+1555'},
+      'from': <String, String>{'number': '+1555'},
       'from_name': 'Alice',
       'from_avatar': 'https://a/b.png',
       'is_transfer': true,
@@ -65,14 +65,14 @@ void main() {
     expect((call.isVideo, call.isTransfer, call.transferReason),
         (true, true, 'busy'));
 
-    await receive('call.offer', {'from': '+1666', 'is_video': false});
+    await receive('call.offer', <String, dynamic>{'from': '+1666', 'is_video': false});
     expect((call.from, call.fromName, call.isVideo), ('+1666', 'Alice', false));
 
     // An offer without SDP keeps the one received before
     await call.accept();
     expect(
       webRtc.callsTo('setRemoteDescription').single.arguments['description'],
-      {'type': 'offer', 'sdp': 'v=0 offer m=video 9'},
+      <String, String>{'type': 'offer', 'sdp': 'v=0 offer m=video 9'},
     );
   });
 
@@ -82,11 +82,11 @@ void main() {
     await pumpEventQueue();
     expect(webRtc.callsTo('getUserMedia'), isEmpty);
 
-    server.send('call.offer', data: {'sdp': 'v=0 offer'}); // no type
+    server.send('call.offer', data: <String, dynamic>{'sdp': 'v=0 offer'}); // no type
     await firstTap;
     expect(
       webRtc.callsTo('setRemoteDescription').single.arguments['description'],
-      {'type': 'offer', 'sdp': 'v=0 offer'},
+      <String, String>{'type': 'offer', 'sdp': 'v=0 offer'},
     );
     await waitFor(() => server.events('call.answer').isNotEmpty);
     expect(server.events('call.answer'), hasLength(1));
@@ -113,21 +113,21 @@ void main() {
     expect(events.last.state, CallState.answered);
     webRtc.emitIceState('connected');
     await waitFor(() => events.last.state == CallState.active);
-    expect(events.map((event) => event.state),
-        [CallState.ringing, CallState.answered, CallState.active]);
+    expect(events.map((({Map<String, dynamic>? data, String? reason, CallState state}) event) => event.state),
+        <CallState>[CallState.ringing, CallState.answered, CallState.active]);
   });
 
   test('call.state cannot answer a ringing call', () async {
-    await receive('call.offer', {'sdp': 'v=0 offer', 'type': 'offer'});
-    server.send('call.state', data: {'state': 'active'});
-    server.send('call.state', data: {'state': 'onhold'});
+    await receive('call.offer', <String, dynamic>{'sdp': 'v=0 offer', 'type': 'offer'});
+    server.send('call.state', data: <String, dynamic>{'state': 'active'});
+    server.send('call.state', data: <String, dynamic>{'state': 'onhold'});
     await receive('call.camera');
     expect(call.callState, CallState.ringing);
     expect(call.active, isFalse);
 
     await call.accept();
     expect(call.active, isTrue);
-    server.send('call.state', data: {'state': 'active'});
+    server.send('call.state', data: <String, dynamic>{'state': 'active'});
     await receive('call.camera');
     expect(call.callState, CallState.answered); // media is not connected yet
     webRtc.emitIceState('connected');
@@ -136,15 +136,15 @@ void main() {
 
   test('a new offer does not make an answered call ring again', () async {
     await answer();
-    server.send('call.offer', data: {'sdp': 'v=0 again', 'type': 'offer'});
+    server.send('call.offer', data: <String, dynamic>{'sdp': 'v=0 again', 'type': 'offer'});
     await receive('call.camera');
     expect(call.callState, CallState.answered);
     expect(call.active, isTrue);
   });
 
   test('a camera event keeps the call state', () async {
-    await receive('call.camera', {'enabled': false});
-    expect(events.last.data, {'event': 'camera', 'enabled': false});
+    await receive('call.camera', <String, dynamic>{'enabled': false});
+    expect(events.last.data, <String, Object>{'event': 'camera', 'enabled': false});
     expect(call.callState, CallState.none);
   });
 
@@ -163,32 +163,32 @@ void main() {
   test('toggles report their new value', () async {
     await answer();
     final List<Object> changes = <Object>[];
-    call.onMuteChange.listen((value) => changes.add(('mute', value)));
-    call.onCameraChange.listen((value) => changes.add(('camera', value)));
-    call.onSpeakerChange.listen((value) => changes.add(('speaker', value)));
+    call.onMuteChange.listen((bool value) => changes.add(('mute', value)));
+    call.onCameraChange.listen((bool value) => changes.add(('camera', value)));
+    call.onSpeakerChange.listen((bool value) => changes.add(('speaker', value)));
     for (int i = 0; i < 2; i++) {
       await call.toggleMute();
       await call.toggleCamera();
       await call.toggleSpeaker();
       await pumpEventQueue();
     }
-    expect(changes, [
+    expect(changes, <(String, bool)>[
       ('mute', true), ('camera', true), ('speaker', true), //
       ('mute', false), ('camera', false), ('speaker', false),
     ]);
   });
 
   test('uses the ICE servers it was created with', () async {
-    final IncomingCall pushed = IncomingCall.fromPush(iceServers: const [
-      {'urls': 'turn:push.example'},
+    final IncomingCall pushed = IncomingCall.fromPush(iceServers: const <Map<String, dynamic>>[
+      <String, dynamic>{'urls': 'turn:push.example'},
     ])
       ..callId = 'call_2';
     await pushed.connectSignaling(wsUrl: server.url, callToken: fakeJwt());
-    server.send('call.offer', data: {'sdp': 'v=0 offer', 'type': 'offer'});
+    server.send('call.offer', data: <String, dynamic>{'sdp': 'v=0 offer', 'type': 'offer'});
     await waitFor(() => pushed.callState == CallState.ringing);
     await pushed.accept();
-    expect(iceServersOf(webRtc), [
-      {'urls': 'turn:push.example'},
+    expect(iceServersOf(webRtc), <Map<String, String>>[
+      <String, String>{'urls': 'turn:push.example'},
     ]);
     await pushed.destroy();
   });
@@ -222,7 +222,7 @@ void main() {
     expect(call.callState, CallState.ended);
 
     final FakeBackend backend = FakeBackend();
-    final IncomingCall pushed = IncomingCall.fromPush(iceServers: const [])..callId = 'call_2';
+    final IncomingCall pushed = IncomingCall.fromPush(iceServers: const <Map<String, dynamic>>[])..callId = 'call_2';
     await backend.run(
       () => pushed.rejectViaHttp(baseUrl: 'https://a.b', callToken: 'token_2'),
     );

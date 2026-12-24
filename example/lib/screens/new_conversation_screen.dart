@@ -20,11 +20,11 @@ class NewConversationScreen extends StatefulWidget {
 }
 
 class _NewConversationScreenState extends State<NewConversationScreen> {
-  final _formKey = GlobalKey<FormState>();
-  final _clientNumberController = TextEditingController();
-  final _bodyController = TextEditingController();
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final TextEditingController _clientNumberController = TextEditingController();
+  final TextEditingController _bodyController = TextEditingController();
 
-  List<PhoneNumber> _phoneNumbers = [];
+  List<PhoneNumber> _phoneNumbers = <PhoneNumber>[];
   String? _selectedCallerId;
   bool _loadingNumbers = true;
   bool _isSending = false;
@@ -44,10 +44,10 @@ class _NewConversationScreenState extends State<NewConversationScreen> {
 
   Future<void> _loadPhoneNumbers() async {
     try {
-      final numbers = await widget.client.getPhoneNumbers();
+      final List<PhoneNumber> numbers = await widget.client.getPhoneNumbers();
       if (!mounted) return;
       // Filter DIDs with outbound SMS capability
-      final smsCapableNumbers = numbers.where((n) => n.canSendSms).toList();
+      final List<PhoneNumber> smsCapableNumbers = numbers.where((PhoneNumber n) => n.canSendSms).toList();
       setState(() {
         _phoneNumbers = smsCapableNumbers;
         if (smsCapableNumbers.isNotEmpty) {
@@ -76,18 +76,18 @@ class _NewConversationScreenState extends State<NewConversationScreen> {
     setState(() => _isSending = true);
 
     try {
-      final payload = StartConversationPayload(
+      final StartConversationPayload payload = StartConversationPayload(
         from: _selectedCallerId!,
         clientNumber: _clientNumberController.text.trim(),
         body: _bodyController.text.trim(),
       );
 
-      final result = await widget.client.startConversation(payload);
+      final StartConversationResponse result = await widget.client.startConversation(payload);
 
       if (!mounted) return;
       // Navigate straight to the chat thread
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
+        MaterialPageRoute<void>(
           builder: (_) => ChatScreen(
             client: widget.client,
             conversation: result.conversation,
@@ -108,7 +108,7 @@ class _NewConversationScreenState extends State<NewConversationScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final ThemeData theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
@@ -122,7 +122,7 @@ class _NewConversationScreenState extends State<NewConversationScreen> {
                 key: _formKey,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
+                  children: <Widget>[
                     // Sender DID selector
                     Text(
                       'Send From (Workspace DID)',
@@ -151,16 +151,16 @@ class _NewConversationScreenState extends State<NewConversationScreen> {
                           ),
                           prefixIcon: const Icon(Icons.phone_outlined),
                         ),
-                        items: _phoneNumbers.map((phone) {
+                        items: _phoneNumbers.map((PhoneNumber phone) {
                           return DropdownMenuItem<String>(
                             value: phone.number,
                             child: Text(phone.displayLabel),
                           );
                         }).toList(),
-                        onChanged: (val) {
+                        onChanged: (String? val) {
                           setState(() => _selectedCallerId = val);
                         },
-                        validator: (val) =>
+                        validator: (String? val) =>
                             val == null || val.isEmpty ? 'Required' : null,
                       ),
                     const SizedBox(height: 20),
@@ -182,7 +182,7 @@ class _NewConversationScreenState extends State<NewConversationScreen> {
                         ),
                         prefixIcon: const Icon(Icons.person_outline),
                       ),
-                      validator: (val) {
+                      validator: (String? val) {
                         if (val == null || val.trim().isEmpty) {
                           return 'Please enter recipient phone number';
                         }
@@ -209,7 +209,7 @@ class _NewConversationScreenState extends State<NewConversationScreen> {
                         ),
                         prefixIcon: const Icon(Icons.message_outlined),
                       ),
-                      validator: (val) {
+                      validator: (String? val) {
                         if (val == null || val.trim().isEmpty) {
                           return 'Please enter an initial message';
                         }

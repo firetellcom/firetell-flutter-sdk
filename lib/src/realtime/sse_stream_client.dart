@@ -60,8 +60,8 @@ class SseStreamClient {
   /// Maximum reconnection delay (caps exponential backoff).
   final Duration maxReconnectDelay;
 
-  final _eventController = StreamController<SseEvent>.broadcast();
-  final _stateController =
+  final StreamController<SseEvent> _eventController = StreamController<SseEvent>.broadcast();
+  final StreamController<SseConnectionState> _stateController =
       StreamController<SseConnectionState>.broadcast();
 
   http.Client? _httpClient;
@@ -110,7 +110,7 @@ class SseStreamClient {
 
     _httpClient = http.Client();
 
-    final requestHeaders = <String, String>{
+    final Map<String, String> requestHeaders = <String, String>{
       'Accept': 'text/event-stream',
       'Cache-Control': 'no-cache',
       if (token != null) 'Authorization': 'Bearer $token',
@@ -118,10 +118,10 @@ class SseStreamClient {
     };
 
     try {
-      final request = http.Request('GET', Uri.parse(url));
+      final http.Request request = http.Request('GET', Uri.parse(url));
       request.headers.addAll(requestHeaders);
 
-      final response = await _httpClient!.send(request);
+      final http.StreamedResponse response = await _httpClient!.send(request);
 
       if (response.statusCode != 200) {
         throw http.ClientException(
@@ -134,30 +134,30 @@ class SseStreamClient {
       _emitState(SseConnectionState.connected);
 
       // Parse the SSE text/event-stream byte stream
-      final buffer = StringBuffer();
-      var currentEvent = 'message';
-      var currentData = StringBuffer();
-      var currentId = '';
+      final StringBuffer buffer = StringBuffer();
+      String currentEvent = 'message';
+      StringBuffer currentData = StringBuffer();
+      String currentId = '';
 
       _streamSubscription = response.stream.listen(
-        (bytes) {
+        (List<int> bytes) {
           buffer.write(utf8.decode(bytes, allowMalformed: true));
 
           // Process complete lines
-          final raw = buffer.toString();
-          final lines = raw.split(RegExp(r'\r?\n'));
+          final String raw = buffer.toString();
+          final List<String> lines = raw.split(RegExp(r'\r?\n'));
 
           // Keep the last potentially incomplete line in the buffer
           buffer.clear();
           buffer.write(lines.removeLast());
 
-          for (final line in lines) {
-            final trimmed = line.trim();
+          for (final String line in lines) {
+            final String trimmed = line.trim();
 
             if (trimmed.isEmpty) {
               // Empty line = end of SSE event block (\n\n)
               if (currentData.isNotEmpty) {
-                final rawData = currentData.toString();
+                final String rawData = currentData.toString();
                 dynamic parsedData = rawData;
                 try {
                   parsedData = jsonDecode(rawData);
@@ -182,7 +182,7 @@ class SseStreamClient {
             if (trimmed.startsWith('event:')) {
               currentEvent = trimmed.substring(6).trim();
             } else if (trimmed.startsWith('data:')) {
-              final dataPart = trimmed.substring(5).trim();
+              final String dataPart = trimmed.substring(5).trim();
               if (currentData.isNotEmpty) {
                 currentData.write('\n');
               }
@@ -221,10 +221,10 @@ class SseStreamClient {
     _emitState(SseConnectionState.disconnected);
 
     // Exponential backoff with jitter
-    final jitter = Duration(
+    final Duration jitter = Duration(
       milliseconds: Random().nextInt(1000),
     );
-    final delay = _currentReconnectDelay + jitter;
+    final Duration delay = _currentReconnectDelay + jitter;
     _currentReconnectDelay = Duration(
       milliseconds: min(
         (_currentReconnectDelay.inMilliseconds * 2),

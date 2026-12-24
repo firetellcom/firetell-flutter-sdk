@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:firetell_flutter_sdk/firetell_flutter_sdk.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_callkit_incoming/entities/call_event.dart' as callkit;
+import 'package:flutter_callkit_incoming/entities/call_kit_params.dart';
 import 'package:flutter_callkit_incoming/flutter_callkit_incoming.dart';
 
 
@@ -35,7 +36,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late final StreamSubscription<SseConnectionState> _connectionSub;
   StreamSubscription<callkit.CallEvent?>? _callKitEventSub;
   SseConnectionState _connectionState = SseConnectionState.connecting;
-  final List<String> _eventLog = [];
+  final List<String> _eventLog = <String>[];
   int _selectedTabIndex = 0;
 
   @override
@@ -46,7 +47,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _registerPushTokens();
 
     // 2. Listen to SSE connection state
-    _connectionSub = widget.client.onConnectionState.listen((state) {
+    _connectionSub = widget.client.onConnectionState.listen((SseConnectionState state) {
       setState(() => _connectionState = state);
       _log('SSE: ${state.name}');
     });
@@ -54,16 +55,16 @@ class _HomeScreenState extends State<HomeScreen> {
     // 3. Setup CallKit handler for the SDK-level WS+WebRTC flow
     _callKitHandler = CallKitHandler(client: widget.client);
 
-    _callKitHandler.onCallConnected = (call) {
+    _callKitHandler.onCallConnected = (CallSession call) {
       _log('Call connected: ${call.callId}');
       _navigateToCallScreen(call);
     };
 
-    _callKitHandler.onCallDeclined = (callId) {
+    _callKitHandler.onCallDeclined = (String callId) {
       _log('Call declined: $callId');
     };
 
-    _callKitHandler.onCallError = (callId, error) {
+    _callKitHandler.onCallError = (String callId, Object error) {
       _log('Call error: $callId — $error');
     };
 
@@ -81,7 +82,7 @@ class _HomeScreenState extends State<HomeScreen> {
     _checkPendingCallKitActions();
 
     // 6. Incoming calls while the app is open (SSE)
-    widget.client.onCallRing.listen((params) async {
+    widget.client.onCallRing.listen((CallRingParams params) async {
       _log('Ring: ${params.callerName} (${params.callerNumber})');
       if (params.callToken.isEmpty) return; // the push will bring the token
       try {
@@ -94,21 +95,21 @@ class _HomeScreenState extends State<HomeScreen> {
     });
 
     // 7. Listen to call lifecycle events
-    widget.client.onCallEnded.listen((data) {
+    widget.client.onCallEnded.listen((Map<String, dynamic> data) {
       _log('Ended: ${data['call_id'] ?? data['id'] ?? ''}');
     });
 
-    widget.client.onCallCanceled.listen((data) {
+    widget.client.onCallCanceled.listen((Map<String, dynamic> data) {
       _log('Canceled: ${data['call_id'] ?? data['id'] ?? ''}');
       // Dismiss CallKit UI if still showing
-      final callId =
+      final String? callId =
           data['call_id']?.toString() ?? data['id']?.toString();
       if (callId != null) {
         FlutterCallkitIncoming.endCall(callId);
       }
     });
     // 8. Listen to SMS events
-    widget.client.onMessageReceived.listen((event) {
+    widget.client.onMessageReceived.listen((MessageReceivedEvent event) {
       _log('SMS from ${event.clientNumber}: ${event.body}');
       if (_selectedTabIndex != 1 && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -125,11 +126,11 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     });
 
-    widget.client.onMessageSent.listen((event) {
+    widget.client.onMessageSent.listen((MessageSentEvent event) {
       _log('SMS sent to ${event.clientNumber}: ${event.body}');
     });
 
-    widget.client.onConversationUpdated.listen((event) {
+    widget.client.onConversationUpdated.listen((ConversationUpdatedEvent event) {
       _log('Conversation ${event.id} updated: status=${event.status ?? ""}');
     });
 
@@ -179,8 +180,8 @@ class _HomeScreenState extends State<HomeScreen> {
   /// (CallRingParams.toMap()), so we have call_token and ws_url to
   /// connect the per-call WebSocket.
   Future<void> _handlePushCallAccept(callkit.CallEventActionCallAccept event) async {
-    final callId = event.callKitParams.id;
-    final extra = event.callKitParams.extra;
+    final String callId = event.callKitParams.id;
+    final Map<String, dynamic>? extra = event.callKitParams.extra;
 
     if (extra == null) {
       _log('Accept: missing extra data');
@@ -197,10 +198,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
     try {
       // Reconstruct CallRingParams from the extra data stored in CallKitParams
-      final params = CallRingParams.fromMap(extra);
+      final CallRingParams params = CallRingParams.fromMap(extra);
 
       // Connect WS + setup WebRTC + send call.answer
-      final call = await widget.client.handlePushIncomingCall(params);
+      final IncomingCall call = await widget.client.handlePushIncomingCall(params);
       await call.accept();
 
       _log('Push call connected: $callId');
@@ -214,16 +215,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
   /// User declined from CallKit UI — fast HTTP reject, no WS needed.
   Future<void> _handlePushCallDecline(callkit.CallEventActionCallDecline event) async {
-    final callId = event.callKitParams.id;
-    final extra = event.callKitParams.extra;
+    final String callId = event.callKitParams.id;
+    final Map<String, dynamic>? extra = event.callKitParams.extra;
 
     if (extra == null) return;
 
     _log('Declining push call: $callId');
 
-    final callToken = extra['call_token'] as String?;
+    final String? callToken = extra['call_token'] as String?;
     if (callToken != null) {
-      final call = IncomingCall.fromPush(iceServers: widget.client.iceServers);
+      final IncomingCall call = IncomingCall.fromPush(iceServers: widget.client.iceServers);
       call.callId = callId;
       await call.rejectViaHttp(
         baseUrl: widget.client.baseUrl,
@@ -233,23 +234,23 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _handlePushCallEnded(callkit.CallEventActionCallEnded event) {
-    final callId = event.callKitParams.id;
+    final String callId = event.callKitParams.id;
 
-    final call = widget.client.activeCalls[callId];
+    final CallSession? call = widget.client.activeCalls[callId];
     if (call != null) {
       call.hangup();
     }
   }
 
   void _handlePushCallTimeout(callkit.CallEventActionCallTimeout event) {
-    final callId = event.id;
+    final String callId = event.id;
     _log('Push call timed out: $callId');
   }
 
   /// Check for pending CallKit actions when app launches
   /// (e.g., user answered from terminated state, app is now in foreground).
   Future<void> _checkPendingCallKitActions() async {
-    final activeCalls = await FlutterCallkitIncoming.activeCalls();
+    final List<CallKitParams> activeCalls = await FlutterCallkitIncoming.activeCalls();
     if (activeCalls.isNotEmpty) {
       _log('Found ${activeCalls.length} pending CallKit call(s)');
       // These will be handled by the onEvent listener above
@@ -259,8 +260,8 @@ class _HomeScreenState extends State<HomeScreen> {
   // ─── UI Helpers ────────────────────────────────────────────────────
 
   void _log(String message) {
-    final now = DateTime.now();
-    final time =
+    final DateTime now = DateTime.now();
+    final String time =
         '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}:${now.second.toString().padLeft(2, '0')}';
     setState(() {
       _eventLog.insert(0, '[$time] $message');
@@ -271,7 +272,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _navigateToCallScreen(CallSession call) {
     if (!mounted) return;
     Navigator.of(context).push(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (_) => call.isVideo
             ? VideoCallScreen(call: call)
             : CallScreen(call: call),
@@ -288,11 +289,11 @@ class _HomeScreenState extends State<HomeScreen> {
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (ctx) => AlertDialog(
+      builder: (BuildContext ctx) => AlertDialog(
         title: Text(call.isVideo ? 'Incoming Video Call' : 'Incoming Call'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
-          children: [
+          children: <Widget>[
             Icon(call.isVideo ? Icons.videocam : Icons.phone_callback,
                 size: 48,
                 color: call.isVideo
@@ -308,7 +309,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   style: Theme.of(ctx).textTheme.bodyMedium),
           ],
         ),
-        actions: [
+        actions: <Widget>[
           TextButton.icon(
             onPressed: () async {
               Navigator.of(ctx).pop();
@@ -341,14 +342,14 @@ class _HomeScreenState extends State<HomeScreen> {
     await widget.client.logout();
     if (!mounted) return;
     Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const _LoggedOutScreen()),
+      MaterialPageRoute<void>(builder: (_) => const _LoggedOutScreen()),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isConnected = _connectionState == SseConnectionState.connected;
+    final ThemeData theme = Theme.of(context);
+    final bool isConnected = _connectionState == SseConnectionState.connected;
 
     return Scaffold(
       appBar: AppBar(
@@ -357,7 +358,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ? 'Agent: ${widget.session.username}'
               : 'SMS Conversations',
         ),
-        actions: [
+        actions: <Widget>[
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: Icon(
@@ -375,17 +376,17 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       body: IndexedStack(
         index: _selectedTabIndex,
-        children: [
+        children: <Widget>[
           // Tab 0: Calls & Events
           Column(
-            children: [
+            children: <Widget>[
               // Status card
               Card(
                 margin: const EdgeInsets.all(16),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Row(
-                    children: [
+                    children: <Widget>[
                       Icon(
                         isConnected ? Icons.cloud_done : Icons.cloud_off,
                         color: isConnected ? Colors.green : Colors.orange,
@@ -394,7 +395,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
+                          children: <Widget>[
                             Text(
                               isConnected ? 'Connected' : 'Connecting...',
                               style: theme.textTheme.titleMedium,
@@ -427,7 +428,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     : ListView.builder(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         itemCount: _eventLog.length,
-                        itemBuilder: (_, i) => Padding(
+                        itemBuilder: (_, int i) => Padding(
                           padding: const EdgeInsets.symmetric(vertical: 2),
                           child: Text(
                             _eventLog[i],
@@ -450,10 +451,10 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedTabIndex,
-        onDestinationSelected: (index) {
+        onDestinationSelected: (int index) {
           setState(() => _selectedTabIndex = index);
         },
-        destinations: const [
+        destinations: const <Widget>[
           NavigationDestination(
             icon: Icon(Icons.phone_in_talk_outlined),
             selectedIcon: Icon(Icons.phone_in_talk),
@@ -470,7 +471,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ? FloatingActionButton.extended(
               onPressed: () {
                 Navigator.of(context).push(
-                  MaterialPageRoute(
+                  MaterialPageRoute<void>(
                     builder: (_) => DialpadScreen(client: widget.client),
                   ),
                 );
@@ -481,7 +482,7 @@ class _HomeScreenState extends State<HomeScreen> {
           : FloatingActionButton.extended(
               onPressed: () {
                 Navigator.of(context).push(
-                  MaterialPageRoute(
+                  MaterialPageRoute<void>(
                     builder: (_) => NewConversationScreen(client: widget.client),
                   ),
                 );
@@ -502,7 +503,7 @@ class _LoggedOutScreen extends StatelessWidget {
       body: Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
-          children: [
+          children: <Widget>[
             const Icon(Icons.logout, size: 64),
             const SizedBox(height: 16),
             const Text('Logged out'),
@@ -511,7 +512,7 @@ class _LoggedOutScreen extends StatelessWidget {
               onPressed: () {
                 // This should navigate back to LoginScreen
                 Navigator.of(context).pushReplacement(
-                  MaterialPageRoute(
+                  MaterialPageRoute<void>(
                     builder: (_) => const _LoggedOutScreen(),
                   ),
                 );

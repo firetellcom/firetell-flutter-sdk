@@ -23,7 +23,7 @@ import 'utils/device_id.dart';
 import 'utils/jwt_decoder.dart';
 
 /// SDK version.
-const sdkVersion = '1.1.2';
+const String sdkVersion = '1.1.2';
 
 /// Main Firetell client for managing VoIP calls and Call Center SMS conversations.
 ///
@@ -166,8 +166,10 @@ class FiretellClient {
   late String _baseUrl;
   Session? _session;
   final Completer<Session> _readyCompleter = Completer<Session>();
-  final _sessionController = StreamController<Session?>.broadcast();
-  final _errorController = StreamController<Object>.broadcast();
+  final StreamController<Session?> _sessionController =
+      StreamController<Session?>.broadcast();
+  final StreamController<Object> _errorController =
+      StreamController<Object>.broadcast();
 
   late final ApiClient _apiClient =
       ApiClient(baseUrl: _baseUrl, readToken: () => _jwt);
@@ -448,7 +450,8 @@ class FiretellClient {
   Future<void> logout({String? deviceId}) async {
     // 1. Unregister device push token from backend so device no longer rings
     try {
-      final resolvedDeviceId = deviceId ?? await DeviceIdHelper.getOrCreate();
+      final String resolvedDeviceId =
+          deviceId ?? await DeviceIdHelper.getOrCreate();
       await PushTokenService.logout(
         baseUrl: _baseUrl,
         jwt: _jwt,

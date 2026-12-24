@@ -13,8 +13,8 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final _domainController = TextEditingController();
-  final _jwtController = TextEditingController();
+  final TextEditingController _domainController = TextEditingController();
+  final TextEditingController _jwtController = TextEditingController();
   bool _loading = false;
   String? _error;
 
@@ -34,8 +34,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _connect() async {
-    final domain = _domainController.text.trim();
-    final jwt = _jwtController.text.trim();
+    final String domain = _domainController.text.trim();
+    final String jwt = _jwtController.text.trim();
 
     if (domain.isEmpty || jwt.isEmpty) {
       setState(() => _error = 'Domain and JWT are required');
@@ -48,15 +48,15 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
-      final client = FiretellClient(jwt: jwt, domain: domain);
-      final session = await client.ready;
+      final FiretellClient client = FiretellClient(jwt: jwt, domain: domain);
+      final Session session = await client.ready;
 
       debugPrint('Connected as ${session.username}');
 
       if (!mounted) return;
 
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
+        MaterialPageRoute<void>(
           builder: (_) => HomeScreen(client: client, session: session),
         ),
       );
@@ -78,7 +78,7 @@ class _LoginScreenState extends State<LoginScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
+          children: <Widget>[
             const Icon(Icons.phone_in_talk, size: 64),
             const SizedBox(height: 32),
 

@@ -30,7 +30,7 @@ class ConversationsScreen extends StatefulWidget {
 
 class _ConversationsScreenState extends State<ConversationsScreen> {
   final TextEditingController _searchController = TextEditingController();
-  List<Conversation> _conversations = [];
+  List<Conversation> _conversations = <Conversation>[];
   bool _isLoading = false;
   String? _errorMessage;
   String _selectedFilter = 'all'; // 'all', 'unread', 'open', 'closed'
@@ -58,13 +58,13 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   }
 
   void _subscribeToEvents() {
-    _messageReceivedSub = widget.client.onMessageReceived.listen((event) {
+    _messageReceivedSub = widget.client.onMessageReceived.listen((MessageReceivedEvent event) {
       if (!mounted) return;
       setState(() {
-        final index = _conversations.indexWhere((c) => c.id == event.conversationId);
+        final int index = _conversations.indexWhere((Conversation c) => c.id == event.conversationId);
         if (index != -1) {
-          final existing = _conversations[index];
-          final updated = Conversation(
+          final Conversation existing = _conversations[index];
+          final Conversation updated = Conversation(
             id: existing.id,
             workspaceId: existing.workspaceId,
             phoneNumberId: existing.phoneNumberId,
@@ -98,13 +98,13 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       });
     });
 
-    _messageSentSub = widget.client.onMessageSent.listen((event) {
+    _messageSentSub = widget.client.onMessageSent.listen((MessageSentEvent event) {
       if (!mounted) return;
       setState(() {
-        final index = _conversations.indexWhere((c) => c.id == event.conversationId);
+        final int index = _conversations.indexWhere((Conversation c) => c.id == event.conversationId);
         if (index != -1) {
-          final existing = _conversations[index];
-          final updated = Conversation(
+          final Conversation existing = _conversations[index];
+          final Conversation updated = Conversation(
             id: existing.id,
             workspaceId: existing.workspaceId,
             phoneNumberId: existing.phoneNumberId,
@@ -135,12 +135,12 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       });
     });
 
-    _conversationUpdatedSub = widget.client.onConversationUpdated.listen((event) {
+    _conversationUpdatedSub = widget.client.onConversationUpdated.listen((ConversationUpdatedEvent event) {
       if (!mounted) return;
       setState(() {
-        final index = _conversations.indexWhere((c) => c.id == event.id);
+        final int index = _conversations.indexWhere((Conversation c) => c.id == event.id);
         if (index != -1) {
-          final existing = _conversations[index];
+          final Conversation existing = _conversations[index];
           _conversations[index] = Conversation(
             id: existing.id,
             workspaceId: event.workspaceId.isNotEmpty ? event.workspaceId : existing.workspaceId,
@@ -171,7 +171,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     });
 
     try {
-      final query = ListConversationsQuery(
+      final ListConversationsQuery query = ListConversationsQuery(
         status: (_selectedFilter == 'open' || _selectedFilter == 'closed')
             ? _selectedFilter
             : null,
@@ -182,7 +182,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         limit: 30,
       );
 
-      final response = await widget.client.getConversations(query);
+      final ConversationsResponse response = await widget.client.getConversations(query);
 
       if (!mounted) return;
       setState(() {
@@ -200,8 +200,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   String _formatTime(DateTime? dt) {
     if (dt == null) return '';
-    final local = dt.toLocal();
-    final now = DateTime.now();
+    final DateTime local = dt.toLocal();
+    final DateTime now = DateTime.now();
     if (local.year == now.year && local.month == now.month && local.day == now.day) {
       return '${local.hour.toString().padLeft(2, '0')}:${local.minute.toString().padLeft(2, '0')}';
     }
@@ -210,7 +210,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   void _openChat(Conversation conversation) async {
     await Navigator.of(context).push(
-      MaterialPageRoute(
+      MaterialPageRoute<void>(
         builder: (_) => ChatScreen(
           client: widget.client,
           conversation: conversation,
@@ -221,8 +221,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   }
 
   void _openNewConversation() async {
-    final result = await Navigator.of(context).push<Conversation>(
-      MaterialPageRoute(
+    final Conversation? result = await Navigator.of(context).push<Conversation>(
+      MaterialPageRoute<Conversation>(
         builder: (_) => NewConversationScreen(client: widget.client),
       ),
     );
@@ -233,10 +233,10 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final ThemeData theme = Theme.of(context);
 
     final Widget content = Column(
-      children: [
+      children: <Widget>[
         // Search & Filter header
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
@@ -270,7 +270,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           scrollDirection: Axis.horizontal,
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           child: Row(
-            children: [
+            children: <Widget>[
               _buildFilterChip('all', 'All'),
               const SizedBox(width: 8),
               _buildFilterChip('unread', 'Unread'),
@@ -291,7 +291,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                   ? Center(
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
-                        children: [
+                        children: <Widget>[
                           const Icon(Icons.error_outline, size: 48, color: Colors.redAccent),
                           const SizedBox(height: 12),
                           Text(_errorMessage!, textAlign: TextAlign.center),
@@ -308,7 +308,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                       ? Center(
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
-                            children: [
+                            children: <Widget>[
                               Icon(
                                 Icons.chat_bubble_outline,
                                 size: 56,
@@ -336,8 +336,8 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
                               endIndent: 16,
                               height: 1,
                             ),
-                            itemBuilder: (context, index) {
-                              final conv = _conversations[index];
+                            itemBuilder: (BuildContext context, int index) {
+                              final Conversation conv = _conversations[index];
                               return _buildConversationTile(conv, theme);
                             },
                           ),
@@ -353,7 +353,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
     return Scaffold(
       appBar: AppBar(
         title: const Text('SMS Conversations'),
-        actions: [
+        actions: <Widget>[
           IconButton(
             icon: const Icon(Icons.refresh),
             onPressed: _loadConversations,
@@ -371,11 +371,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   }
 
   Widget _buildFilterChip(String value, String label) {
-    final isSelected = _selectedFilter == value;
+    final bool isSelected = _selectedFilter == value;
     return ChoiceChip(
       label: Text(label),
       selected: isSelected,
-      onSelected: (selected) {
+      onSelected: (bool selected) {
         if (selected) {
           setState(() => _selectedFilter = value);
           _loadConversations();
@@ -385,9 +385,9 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
   }
 
   Widget _buildConversationTile(Conversation conv, ThemeData theme) {
-    final hasUnread = conv.isUnread;
-    final lastMsg = conv.lastMessage;
-    final timeStr = _formatTime(conv.lastMessageAt ?? conv.updatedAt);
+    final bool hasUnread = conv.isUnread;
+    final ConversationLastMessage? lastMsg = conv.lastMessage;
+    final String timeStr = _formatTime(conv.lastMessageAt ?? conv.updatedAt);
 
     return ListTile(
       onTap: () => _openChat(conv),
@@ -403,7 +403,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
         ),
       ),
       title: Row(
-        children: [
+        children: <Widget>[
           Expanded(
             child: Text(
               conv.displayTitle,
@@ -428,11 +428,11 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
       ),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
+        children: <Widget>[
           const SizedBox(height: 4),
           Row(
-            children: [
-              if (lastMsg?.direction == 'outbound') ...[
+            children: <Widget>[
+              if (lastMsg?.direction == 'outbound') ...<Widget>[
                 Icon(
                   Icons.arrow_outward,
                   size: 14,
@@ -457,7 +457,7 @@ class _ConversationsScreenState extends State<ConversationsScreen> {
           ),
           const SizedBox(height: 4),
           Row(
-            children: [
+            children: <Widget>[
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(

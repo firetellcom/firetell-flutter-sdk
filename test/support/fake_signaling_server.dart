@@ -51,7 +51,8 @@ class FakeSignalingServer {
     Map<String, dynamic> data = const <String, dynamic>{},
     WebSocket? socket,
   }) {
-    (socket ?? sockets.last).add(jsonEncode({'event': event, 'data': data}));
+    (socket ?? sockets.last)
+        .add(jsonEncode(<String, Object>{'event': event, 'data': data}));
   }
 
   Future<void> dropLast([int code = 4001]) => sockets.last.close(code);

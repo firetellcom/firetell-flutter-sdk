@@ -1,10 +1,13 @@
 analyzer:
+  errors:
+    always_specify_types: error
   exclude:
     - build/**
 include: package:flutter_lints/flutter.yaml
 
 linter:
   rules:
+    always_specify_types: true
     prefer_single_quotes: true
     sort_constructors_first: true
     avoid_print: true

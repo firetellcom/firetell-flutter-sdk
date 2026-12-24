@@ -24,7 +24,7 @@ class ConversationLastMessage {
     );
   }
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => <String, dynamic>{
         'id': id,
         'body': body,
         'direction': direction,
@@ -100,7 +100,7 @@ class Conversation {
     );
   }
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => <String, dynamic>{
         'id': id,
         'workspace_id': workspaceId,
         'phone_number_id': phoneNumberId,
@@ -170,7 +170,7 @@ class ConversationMessage {
     required this.status,
     required this.senderType,
     this.senderId,
-    this.mediaUrls = const [],
+    this.mediaUrls = const <String>[],
     this.cost,
     this.errorCode,
     this.errorMessage,
@@ -195,9 +195,9 @@ class ConversationMessage {
       senderType: json['sender_type'] as String? ?? 'agent',
       senderId: json['sender_id'] as String?,
       mediaUrls: (json['media_urls'] as List<dynamic>?)
-              ?.map((e) => e.toString())
+              ?.map((dynamic value) => value.toString())
               .toList() ??
-          const [],
+          const <String>[],
       cost: (json['cost'] as num?)?.toDouble(),
       errorCode: json['error_code'] as String?,
       errorMessage: json['error_message'] as String?,
@@ -210,7 +210,7 @@ class ConversationMessage {
     );
   }
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => <String, dynamic>{
         'id': id,
         'conversation_id': conversationId,
         'workspace_id': workspaceId,
@@ -285,7 +285,7 @@ class ListConversationsQuery {
   final int? limit;
 
   Map<String, String> toQueryParams() {
-    final params = <String, String>{};
+    final Map<String, String> params = <String, String>{};
     if (status != null && status!.isNotEmpty) params['status'] = status!;
     if (assignedTo != null && assignedTo!.isNotEmpty) {
       params['assigned_to'] = assignedTo!;
@@ -312,8 +312,8 @@ class ConversationsResponse {
   });
 
   factory ConversationsResponse.fromJson(Map<String, dynamic> json) {
-    final rawList = json['data'] as List<dynamic>? ?? [];
-    final meta = json['meta'] as Map<String, dynamic>? ?? {};
+    final List<dynamic> rawList = json['data'] as List<dynamic>? ?? <dynamic>[];
+    final Map<String, dynamic> meta = json['meta'] as Map<String, dynamic>? ?? <String, dynamic>{};
 
     return ConversationsResponse(
       data: rawList
@@ -349,7 +349,7 @@ class ListMessagesQuery {
   final String? after;
 
   Map<String, String> toQueryParams() {
-    final params = <String, String>{};
+    final Map<String, String> params = <String, String>{};
     if (page != null) params['page'] = page.toString();
     if (limit != null) params['limit'] = limit.toString();
     if (before != null && before!.isNotEmpty) params['before'] = before!;
@@ -369,8 +369,8 @@ class ConversationMessagesResponse {
   });
 
   factory ConversationMessagesResponse.fromJson(Map<String, dynamic> json) {
-    final rawList = json['data'] as List<dynamic>? ?? [];
-    final meta = json['meta'] as Map<String, dynamic>? ?? {};
+    final List<dynamic> rawList = json['data'] as List<dynamic>? ?? <dynamic>[];
+    final Map<String, dynamic> meta = json['meta'] as Map<String, dynamic>? ?? <String, dynamic>{};
 
     return ConversationMessagesResponse(
       data: rawList
@@ -414,8 +414,8 @@ class StartConversationPayload {
   final String? assignedTeamId;
 
   Map<String, dynamic> toJson() {
-    final target = clientNumber.isNotEmpty ? clientNumber : (to ?? '');
-    return {
+    final String target = clientNumber.isNotEmpty ? clientNumber : (to ?? '');
+    return <String, dynamic>{
       'from': from,
       'client_number': target,
       'body': body,
@@ -437,10 +437,10 @@ class StartConversationResponse {
   factory StartConversationResponse.fromJson(Map<String, dynamic> json) {
     return StartConversationResponse(
       conversation: Conversation.fromJson(
-        json['conversation'] as Map<String, dynamic>? ?? {},
+        json['conversation'] as Map<String, dynamic>? ?? <String, dynamic>{},
       ),
       message: ConversationMessage.fromJson(
-        json['message'] as Map<String, dynamic>? ?? {},
+        json['message'] as Map<String, dynamic>? ?? <String, dynamic>{},
       ),
     );
   }
@@ -459,7 +459,7 @@ class SendConversationMessagePayload {
   final String body;
   final List<String>? mediaUrls;
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => <String, dynamic>{
         'body': body,
         if (mediaUrls != null && mediaUrls!.isNotEmpty) 'media_urls': mediaUrls,
       };
@@ -477,7 +477,7 @@ class UpdateConversationPayload {
   final String? assignedTeamId;
   final String? status;
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => <String, dynamic>{
         if (assignedAgentId != null) 'assigned_agent_id': assignedAgentId,
         if (assignedTeamId != null) 'assigned_team_id': assignedTeamId,
         if (status != null) 'status': status,
@@ -517,21 +517,21 @@ class MessageReceivedEvent {
     this.direction = 'inbound',
     this.status = 'received',
     this.senderType = 'client',
-    this.mediaUrls = const [],
+    this.mediaUrls = const <String>[],
     this.phoneNumberId,
     this.unreadCount,
     this.createdAt,
-    this.raw = const {},
+    this.raw = const <String, dynamic>{},
   });
 
   factory MessageReceivedEvent.fromJson(Map<String, dynamic> json) {
     // Supports direct SSE stream, APNs payload, and FCM data payload (message_data or root data)
-    final data = json['message_data'] is Map
+    final Map<String, dynamic> data = json['message_data'] is Map
         ? json['message_data'] as Map<String, dynamic>
         : (json['data'] is Map ? json['data'] as Map<String, dynamic> : json);
 
-    final rawUnread = data['unread_count'];
-    final unread = rawUnread is num
+    final Object? rawUnread = data['unread_count'];
+    final int? unread = rawUnread is num
         ? rawUnread.toInt()
         : int.tryParse(rawUnread?.toString() ?? '');
 
@@ -552,9 +552,9 @@ class MessageReceivedEvent {
       status: data['status'] as String? ?? 'received',
       senderType: data['sender_type'] as String? ?? 'client',
       mediaUrls: (data['media_urls'] as List<dynamic>?)
-              ?.map((e) => e.toString())
+              ?.map((dynamic value) => value.toString())
               .toList() ??
-          const [],
+          const <String>[],
       phoneNumberId: data['phone_number_id'] as String?,
       unreadCount: unread,
       createdAt: data['created_at'] != null
@@ -604,15 +604,15 @@ class MessageSentEvent {
     this.status = 'sent',
     this.senderType = 'agent',
     this.senderId,
-    this.mediaUrls = const [],
+    this.mediaUrls = const <String>[],
     this.phoneNumberId,
     this.unreadCount,
     this.createdAt,
-    this.raw = const {},
+    this.raw = const <String, dynamic>{},
   });
 
   factory MessageSentEvent.fromJson(Map<String, dynamic> json) {
-    final data = json['data'] is Map ? json['data'] as Map<String, dynamic> : json;
+    final Map<String, dynamic> data = json['data'] is Map ? json['data'] as Map<String, dynamic> : json;
 
     return MessageSentEvent(
       id: data['id'] as String? ?? '',
@@ -629,9 +629,9 @@ class MessageSentEvent {
       senderType: data['sender_type'] as String? ?? 'agent',
       senderId: data['sender_id'] as String?,
       mediaUrls: (data['media_urls'] as List<dynamic>?)
-              ?.map((e) => e.toString())
+              ?.map((dynamic value) => value.toString())
               .toList() ??
-          const [],
+          const <String>[],
       phoneNumberId: data['phone_number_id'] as String?,
       unreadCount: (data['unread_count'] as num?)?.toInt(),
       createdAt: data['created_at'] != null
@@ -676,11 +676,11 @@ class MessageUpdatedEvent {
     this.errorCode,
     this.errorMessage,
     this.updatedAt,
-    this.raw = const {},
+    this.raw = const <String, dynamic>{},
   });
 
   factory MessageUpdatedEvent.fromJson(Map<String, dynamic> json) {
-    final data = json['data'] is Map ? json['data'] as Map<String, dynamic> : json;
+    final Map<String, dynamic> data = json['data'] is Map ? json['data'] as Map<String, dynamic> : json;
 
     return MessageUpdatedEvent(
       id: data['id'] as String? ?? '',
@@ -728,17 +728,17 @@ class ConversationUpdatedEvent {
     this.lastMessageAt,
     this.lastReadAt,
     this.updatedAt,
-    this.raw = const {},
+    this.raw = const <String, dynamic>{},
   });
 
   factory ConversationUpdatedEvent.fromJson(Map<String, dynamic> json) {
     // Supports direct SSE stream, APNs payload, and FCM data payload
-    final data = json['conversation_data'] is Map
+    final Map<String, dynamic> data = json['conversation_data'] is Map
         ? json['conversation_data'] as Map<String, dynamic>
         : (json['data'] is Map ? json['data'] as Map<String, dynamic> : json);
 
-    final rawUnread = data['unread_count'];
-    final unread = rawUnread is num
+    final Object? rawUnread = data['unread_count'];
+    final int? unread = rawUnread is num
         ? rawUnread.toInt()
         : int.tryParse(rawUnread?.toString() ?? '');
 
@@ -749,7 +749,7 @@ class ConversationUpdatedEvent {
         return ConversationLastMessage.fromJson(raw.cast<String, dynamic>());
       } else if (raw is String && raw.trim().isNotEmpty) {
         try {
-          final decoded = jsonDecode(raw);
+          final Object? decoded = jsonDecode(raw);
           if (decoded is Map<String, dynamic>) {
             return ConversationLastMessage.fromJson(decoded);
           } else if (decoded is Map) {

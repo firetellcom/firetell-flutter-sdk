@@ -19,18 +19,18 @@ void main() {
   late List<SignalingStatus> statuses;
 
   IncomingCall newCall({String? token, String? fallback}) {
-    final call = IncomingCall.fromPush(
-      iceServers: const [],
+    final IncomingCall call = IncomingCall.fromPush(
+      iceServers: const <Map<String, dynamic>>[],
       fallbackTokenProvider: fallback == null ? null : () => fallback,
     )..callId = 'call_123';
-    call.onSignaling.listen((e) => statuses.add(e.status));
+    call.onSignaling.listen((({int attempt, int? closeCode, SignalingStatus status}) e) => statuses.add(e.status));
     return call;
   }
 
   /// Connects [call] and accepts it.
   Future<void> connectAnswered(IncomingCall call, String callToken) async {
     await call.connectSignaling(wsUrl: server.url, callToken: callToken);
-    server.send('call.offer', data: {'sdp': 'v=0 offer'});
+    server.send('call.offer', data: <String, dynamic>{'sdp': 'v=0 offer'});
     await call.accept();
     await waitFor(() => server.events('call.answer').isNotEmpty);
   }
@@ -42,7 +42,7 @@ void main() {
     SignalingConfig.reconnectBaseDelay = const Duration(milliseconds: 50);
     SignalingConfig.reconnectMaxDelay = const Duration(milliseconds: 200);
     SignalingConfig.authTimeout = const Duration(milliseconds: 500);
-    statuses = [];
+    statuses = <SignalingStatus>[];
     server = FakeSignalingServer();
     await server.start();
   });
@@ -54,11 +54,11 @@ void main() {
   });
 
   test('initial session.connect carries only call_token', () async {
-    final token = fakeJwt(expiresAtSeconds: _nowSec() + 3600);
-    final call = newCall();
+    final String token = fakeJwt(expiresAtSeconds: _nowSec() + 3600);
+    final IncomingCall call = newCall();
     await call.connectSignaling(wsUrl: server.url, callToken: token);
 
-    expect(server.events('session.connect').single['data'], {
+    expect(server.events('session.connect').single['data'], <String, String>{
       'call_token': token,
     });
     await call.destroy();
@@ -66,7 +66,7 @@ void main() {
 
   test('auth timeout when session.connected never arrives', () async {
     server.autoConnect = false;
-    final call = newCall();
+    final IncomingCall call = newCall();
     await expectLater(
       call.connectSignaling(wsUrl: server.url, callToken: fakeJwt(expiresAtSeconds: _nowSec() + 3600)),
       throwsA(isA<TimeoutException>()),
@@ -76,17 +76,17 @@ void main() {
 
   test('unexpected drop → resumes with call_id + reconnect:true, flushes outbox',
       () async {
-    final token = fakeJwt(expiresAtSeconds: _nowSec() + 3600);
-    final call = newCall();
+    final String token = fakeJwt(expiresAtSeconds: _nowSec() + 3600);
+    final IncomingCall call = newCall();
     await connectAnswered(call, token);
 
     server.autoConnect = false; // hold the resume until we queued an event
     await server.dropLast(4001);
     await waitFor(() => call.isReconnecting);
-    call.sendWsEvent('call.dtmf', {'digit': '5'});
+    call.sendWsEvent('call.dtmf', <String, dynamic>{'digit': '5'});
 
     await waitFor(() => server.events('session.connect').length == 2);
-    expect(server.events('session.connect').last['data'], {
+    expect(server.events('session.connect').last['data'], <String, Object>{
       'call_token': token,
       'call_id': 'call_123',
       'reconnect': true,
@@ -101,15 +101,15 @@ void main() {
     expect(call.isReconnecting, isFalse);
     expect(statuses.first, SignalingStatus.reconnecting);
     await waitFor(() => server.events('call.dtmf').length == 1);
-    expect(server.events('call.dtmf').single['data'], {'digit': '5'});
+    expect(server.events('call.dtmf').single['data'], <String, String>{'digit': '5'});
     expect(call.callState, isNot(CallState.ended));
     await call.destroy();
   });
 
   test('close code 1000 → no reconnect, active call ends', () async {
-    final call = newCall();
-    final states = <CallState>[];
-    call.onStateChange.listen((e) => states.add(e.state));
+    final IncomingCall call = newCall();
+    final List<CallState> states = <CallState>[];
+    call.onStateChange.listen((({Map<String, dynamic>? data, String? reason, CallState state}) e) => states.add(e.state));
     await connectAnswered(call, fakeJwt(expiresAtSeconds: _nowSec() + 3600));
 
     await server.dropLast(1000);
@@ -122,9 +122,9 @@ void main() {
 
   test('reconnect window elapses → failed + call ended', () async {
     SignalingConfig.reconnectWindow = const Duration(milliseconds: 600);
-    final call = newCall();
+    final IncomingCall call = newCall();
     String? endReason;
-    call.onStateChange.listen((e) {
+    call.onStateChange.listen((({Map<String, dynamic>? data, String? reason, CallState state}) e) {
       if (e.state == CallState.ended) endReason ??= e.reason;
     });
     await connectAnswered(call, fakeJwt(expiresAtSeconds: _nowSec() + 3600));
@@ -139,15 +139,15 @@ void main() {
   });
 
   test('expired call_token → agent JWT used on resume', () async {
-    final expiredToken = fakeJwt(expiresAtSeconds: _nowSec() - 10);
-    final agentJwt = fakeJwt(expiresAtSeconds: _nowSec() + 3600, subject: 'agent_jwt');
-    final call = newCall(fallback: agentJwt);
+    final String expiredToken = fakeJwt(expiresAtSeconds: _nowSec() - 10);
+    final String agentJwt = fakeJwt(expiresAtSeconds: _nowSec() + 3600, subject: 'agent_jwt');
+    final IncomingCall call = newCall(fallback: agentJwt);
     await connectAnswered(call, expiredToken);
 
     await server.dropLast(4001);
     await waitFor(() => statuses.contains(SignalingStatus.reconnected));
 
-    final connects = server.events('session.connect');
+    final List<Map<String, dynamic>> connects = server.events('session.connect');
     expect(connects.first['data']['call_token'], expiredToken);
     expect(connects.last['data']['call_token'], agentJwt);
     await call.destroy();
@@ -157,7 +157,7 @@ void main() {
       () async {
     SignalingConfig.pingInterval = const Duration(milliseconds: 100);
     SignalingConfig.idleTimeout = const Duration(milliseconds: 250);
-    final call = newCall();
+    final IncomingCall call = newCall();
     await connectAnswered(call, fakeJwt(expiresAtSeconds: _nowSec() + 3600));
 
     await Future<void>.delayed(const Duration(milliseconds: 700));
@@ -172,7 +172,7 @@ void main() {
     SignalingConfig.pingInterval = const Duration(milliseconds: 100);
     SignalingConfig.idleTimeout = const Duration(milliseconds: 250);
     server.replyPong = false;
-    final call = newCall();
+    final IncomingCall call = newCall();
     await connectAnswered(call, fakeJwt(expiresAtSeconds: _nowSec() + 3600));
 
     await waitFor(() => statuses.contains(SignalingStatus.reconnected));
@@ -181,9 +181,9 @@ void main() {
   });
 
   test('destroy closes with 1000 and does not reconnect', () async {
-    final call = newCall();
+    final IncomingCall call = newCall();
     await connectAnswered(call, fakeJwt(expiresAtSeconds: _nowSec() + 3600));
-    final ws = server.sockets.single;
+    final WebSocket ws = server.sockets.single;
 
     await call.destroy(sendHangup: true);
     await ws.done;

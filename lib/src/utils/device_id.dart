@@ -15,7 +15,7 @@ import 'package:uuid/uuid.dart';
 class DeviceIdHelper {
   DeviceIdHelper._();
 
-  static const _storageKey = 'firetell_device_id';
+  static const String _storageKey = 'firetell_device_id';
   static String? _cached;
 
   /// Get the device ID — returns the native hardware ID when available,
@@ -25,22 +25,22 @@ class DeviceIdHelper {
     if (_cached != null) return _cached!;
 
     // Try native device ID first
-    final nativeId = await _getNativeDeviceId();
+    final String? nativeId = await _getNativeDeviceId();
     if (nativeId != null && nativeId.trim().isNotEmpty) {
       _cached = 'mob_$nativeId';
       return _cached!;
     }
 
     // Fallback: check SharedPreferences for a previously generated ID
-    final prefs = await SharedPreferences.getInstance();
-    final existing = prefs.getString(_storageKey);
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final String? existing = prefs.getString(_storageKey);
     if (existing != null && existing.trim().isNotEmpty) {
       _cached = existing;
       return _cached!;
     }
 
     // Generate a new fallback UUID
-    final newId = 'mob_${const Uuid().v4()}';
+    final String newId = 'mob_${const Uuid().v4()}';
     await prefs.setString(_storageKey, newId);
     _cached = newId;
     return _cached!;
@@ -49,19 +49,19 @@ class DeviceIdHelper {
   /// Clear the stored device ID (e.g., on logout).
   static Future<void> clear() async {
     _cached = null;
-    final prefs = await SharedPreferences.getInstance();
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.remove(_storageKey);
   }
 
   /// Attempt to retrieve the native hardware device ID.
   static Future<String?> _getNativeDeviceId() async {
     try {
-      final deviceInfo = DeviceInfoPlugin();
+      final DeviceInfoPlugin deviceInfo = DeviceInfoPlugin();
       if (Platform.isIOS) {
-        final iosInfo = await deviceInfo.iosInfo;
+        final IosDeviceInfo iosInfo = await deviceInfo.iosInfo;
         return iosInfo.identifierForVendor;
       } else if (Platform.isAndroid) {
-        final androidInfo = await deviceInfo.androidInfo;
+        final AndroidDeviceInfo androidInfo = await deviceInfo.androidInfo;
         return androidInfo.id;
       }
     } catch (_) {

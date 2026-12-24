@@ -16,13 +16,13 @@ Future<void> _firebaseBackgroundMessageHandler(RemoteMessage message) async {
   await Firebase.initializeApp();
   debugPrint('FCM background: ${message.data}');
 
-  final event = message.data['event'] as String?;
+  final String? event = message.data['event'] as String?;
 
   if (event == 'call.ring') {
-    final params = CallRingParams.fromFcmData(message.data);
+    final CallRingParams params = CallRingParams.fromFcmData(message.data);
     await PushNotificationService.showIncomingCallFromPush(params);
   } else if (event == 'call.canceled' || event == 'call.ended') {
-    final callId = message.data['call_id'] as String?;
+    final String? callId = message.data['call_id'] as String?;
     if (callId != null) {
       await PushNotificationService.dismissCallFromPush(callId);
     }

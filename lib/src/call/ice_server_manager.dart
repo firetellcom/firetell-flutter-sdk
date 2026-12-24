@@ -27,7 +27,8 @@ class IceServerManager {
   final ApiClient? _apiClient;
   final Future<Object?>? _metadataReady;
 
-  List<Map<String, dynamic>> iceServers = List.from(defaultIceServers);
+  List<Map<String, dynamic>> iceServers =
+      List<Map<String, dynamic>>.from(defaultIceServers);
 
   /// Local expiry of the TURN credentials; null when they do not expire.
   DateTime? get expiresAt => _expiresAt;
@@ -44,9 +45,10 @@ class IceServerManager {
     final Object? servers = response['ice_servers'];
     iceServers = servers is List && servers.isNotEmpty
         ? servers
-            .map((dynamic server) => Map<String, dynamic>.from(server as Map))
+            .map((dynamic server) =>
+                Map<String, dynamic>.from(server as Map<dynamic, dynamic>))
             .toList()
-        : List.from(defaultIceServers);
+        : List<Map<String, dynamic>>.from(defaultIceServers);
 
     final num? ttlSeconds = num.tryParse('${response['ice_servers_ttl']}');
     _expiresAt = ttlSeconds != null && ttlSeconds > 0

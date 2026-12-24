@@ -68,7 +68,7 @@ class ApiClient {
       method,
       Uri.parse('$baseUrl$path')
           .replace(queryParameters: hasQuery ? queryParameters : null),
-    )..headers.addAll({
+    )..headers.addAll(<String, String>{
         'Content-Type': 'application/json',
         'Authorization': 'Bearer ${_readToken()}',
       });

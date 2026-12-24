@@ -32,7 +32,7 @@ class _ChatScreenState extends State<ChatScreen> {
   late Conversation _conversation;
   final TextEditingController _textController = TextEditingController();
   final ScrollController _scrollController = ScrollController();
-  List<ConversationMessage> _messages = [];
+  List<ConversationMessage> _messages = <ConversationMessage>[];
   bool _isLoading = true;
   bool _isSending = false;
   String? _errorMessage;
@@ -63,7 +63,7 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _subscribeToEvents() {
-    _messageReceivedSub = widget.client.onMessageReceived.listen((event) {
+    _messageReceivedSub = widget.client.onMessageReceived.listen((MessageReceivedEvent event) {
       if (event.conversationId != _conversation.id) return;
       if (!mounted) return;
 
@@ -90,12 +90,12 @@ class _ChatScreenState extends State<ChatScreen> {
       _markReadIfNeeded();
     });
 
-    _messageSentSub = widget.client.onMessageSent.listen((event) {
+    _messageSentSub = widget.client.onMessageSent.listen((MessageSentEvent event) {
       if (event.conversationId != _conversation.id) return;
       if (!mounted) return;
 
       // Avoid adding duplicate if sent by this client session
-      final alreadyExists = _messages.any((m) => m.id == event.id);
+      final bool alreadyExists = _messages.any((ConversationMessage m) => m.id == event.id);
       if (!alreadyExists) {
         setState(() {
           _messages.add(
@@ -122,12 +122,12 @@ class _ChatScreenState extends State<ChatScreen> {
       }
     });
 
-    _messageUpdatedSub = widget.client.onMessageUpdated.listen((event) {
+    _messageUpdatedSub = widget.client.onMessageUpdated.listen((MessageUpdatedEvent event) {
       if (!mounted) return;
       setState(() {
-        final index = _messages.indexWhere((m) => m.id == event.messageId);
+        final int index = _messages.indexWhere((ConversationMessage m) => m.id == event.messageId);
         if (index != -1) {
-          final existing = _messages[index];
+          final ConversationMessage existing = _messages[index];
           _messages[index] = ConversationMessage(
             id: existing.id,
             conversationId: existing.conversationId,
@@ -154,7 +154,7 @@ class _ChatScreenState extends State<ChatScreen> {
       });
     });
 
-    _conversationUpdatedSub = widget.client.onConversationUpdated.listen((event) {
+    _conversationUpdatedSub = widget.client.onConversationUpdated.listen((ConversationUpdatedEvent event) {
       if (event.id != _conversation.id) return;
       if (!mounted) return;
 
@@ -188,7 +188,7 @@ class _ChatScreenState extends State<ChatScreen> {
     });
 
     try {
-      final response = await widget.client.getConversationMessages(
+      final ConversationMessagesResponse response = await widget.client.getConversationMessages(
         _conversation.id,
         const ListMessagesQuery(limit: 50),
       );
@@ -229,22 +229,22 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _sendMessage() async {
-    final text = _textController.text.trim();
+    final String text = _textController.text.trim();
     if (text.isEmpty || _isSending) return;
 
     _textController.clear();
     setState(() => _isSending = true);
 
     try {
-      final payload = SendConversationMessagePayload(body: text);
-      final message = await widget.client.sendConversationMessage(
+      final SendConversationMessagePayload payload = SendConversationMessagePayload(body: text);
+      final ConversationMessage message = await widget.client.sendConversationMessage(
         _conversation.id,
         payload,
       );
 
       if (!mounted) return;
       setState(() {
-        final alreadyInList = _messages.any((m) => m.id == message.id);
+        final bool alreadyInList = _messages.any((ConversationMessage m) => m.id == message.id);
         if (!alreadyInList) {
           _messages.add(message);
         }
@@ -264,9 +264,9 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _toggleConversationStatus() async {
-    final nextStatus = _conversation.isOpen ? 'closed' : 'open';
+    final String nextStatus = _conversation.isOpen ? 'closed' : 'open';
     try {
-      final updated = await widget.client.updateConversation(
+      final Conversation updated = await widget.client.updateConversation(
         _conversation.id,
         UpdateConversationPayload(status: nextStatus),
       );
@@ -285,7 +285,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _callClient({bool isVideo = false}) async {
     try {
-      final call = await widget.client.makeOutboundCall(
+      final OutboundCall call = await widget.client.makeOutboundCall(
         to: _conversation.clientNumber,
         from: _conversation.systemNumber,
         isVideo: isVideo,
@@ -293,7 +293,7 @@ class _ChatScreenState extends State<ChatScreen> {
 
       if (!mounted) return;
       Navigator.of(context).push(
-        MaterialPageRoute(
+        MaterialPageRoute<void>(
           builder: (_) => isVideo
               ? VideoCallScreen(call: call)
               : CallScreen(call: call),
@@ -312,16 +312,16 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final ThemeData theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+          children: <Widget>[
             Row(
-              children: [
+              children: <Widget>[
                 Text(
                   _conversation.displayTitle,
                   style: theme.textTheme.titleMedium?.copyWith(
@@ -358,7 +358,7 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
           ],
         ),
-        actions: [
+        actions: <Widget>[
           IconButton(
             icon: const Icon(Icons.phone),
             tooltip: 'Call Client',
@@ -370,7 +370,7 @@ class _ChatScreenState extends State<ChatScreen> {
             onPressed: () => _callClient(isVideo: true),
           ),
           PopupMenuButton<String>(
-            onSelected: (value) {
+            onSelected: (String value) {
               if (value == 'toggle_status') {
                 _toggleConversationStatus();
               } else if (value == 'mark_read') {
@@ -379,8 +379,8 @@ class _ChatScreenState extends State<ChatScreen> {
                 _loadMessages();
               }
             },
-            itemBuilder: (context) => [
-              PopupMenuItem(
+            itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+              PopupMenuItem<String>(
                 value: 'toggle_status',
                 child: Text(
                   _conversation.isOpen
@@ -388,11 +388,11 @@ class _ChatScreenState extends State<ChatScreen> {
                       : 'Reopen Conversation',
                 ),
               ),
-              const PopupMenuItem(
+              const PopupMenuItem<String>(
                 value: 'mark_read',
                 child: Text('Mark as Read'),
               ),
-              const PopupMenuItem(
+              const PopupMenuItem<String>(
                 value: 'refresh',
                 child: Text('Refresh Messages'),
               ),
@@ -401,7 +401,7 @@ class _ChatScreenState extends State<ChatScreen> {
         ],
       ),
       body: Column(
-        children: [
+        children: <Widget>[
           // Messages list
           Expanded(
             child: _isLoading && _messages.isEmpty
@@ -410,7 +410,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     ? Center(
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
-                          children: [
+                          children: <Widget>[
                             const Icon(Icons.error_outline, size: 48, color: Colors.redAccent),
                             const SizedBox(height: 12),
                             Text(_errorMessage!),
@@ -427,7 +427,7 @@ class _ChatScreenState extends State<ChatScreen> {
                         ? Center(
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
-                              children: [
+                              children: <Widget>[
                                 Icon(
                                   Icons.forum_outlined,
                                   size: 48,
@@ -444,8 +444,8 @@ class _ChatScreenState extends State<ChatScreen> {
                             controller: _scrollController,
                             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                             itemCount: _messages.length,
-                            itemBuilder: (context, index) {
-                              final msg = _messages[index];
+                            itemBuilder: (BuildContext context, int index) {
+                              final ConversationMessage msg = _messages[index];
                               return _buildMessageBubble(msg, theme);
                             },
                           ),
@@ -458,7 +458,7 @@ class _ChatScreenState extends State<ChatScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: theme.colorScheme.surface,
-                boxShadow: [
+                boxShadow: <BoxShadow>[
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.1),
                     blurRadius: 4,
@@ -467,7 +467,7 @@ class _ChatScreenState extends State<ChatScreen> {
                 ],
               ),
               child: Row(
-                children: [
+                children: <Widget>[
                   Expanded(
                     child: TextField(
                       controller: _textController,
@@ -514,8 +514,8 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _buildMessageBubble(ConversationMessage msg, ThemeData theme) {
-    final isOutbound = msg.isOutbound;
-    final timeStr = msg.createdAt != null
+    final bool isOutbound = msg.isOutbound;
+    final String timeStr = msg.createdAt != null
         ? '${msg.createdAt!.toLocal().hour.toString().padLeft(2, '0')}:${msg.createdAt!.toLocal().minute.toString().padLeft(2, '0')}'
         : '';
 
@@ -541,7 +541,7 @@ class _ChatScreenState extends State<ChatScreen> {
         child: Column(
           crossAxisAlignment:
               isOutbound ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-          children: [
+          children: <Widget>[
             // Sender badge for clarity
             Text(
               isOutbound ? 'Agent' : 'Client',
@@ -566,11 +566,11 @@ class _ChatScreenState extends State<ChatScreen> {
             ),
 
             // Media attachment pills if any
-            if (msg.hasMedia) ...[
+            if (msg.hasMedia) ...<Widget>[
               const SizedBox(height: 6),
               Wrap(
                 spacing: 4,
-                children: msg.mediaUrls.map((url) {
+                children: msg.mediaUrls.map((String url) {
                   return Chip(
                     label: Text(
                       'Attachment',
@@ -587,8 +587,8 @@ class _ChatScreenState extends State<ChatScreen> {
             // Footer: time, delivery status & cost
             Row(
               mainAxisSize: MainAxisSize.min,
-              children: [
-                if (msg.cost != null && msg.cost! > 0) ...[
+              children: <Widget>[
+                if (msg.cost != null && msg.cost! > 0) ...<Widget>[
                   Text(
                     '\$${msg.cost!.toStringAsFixed(4)}',
                     style: theme.textTheme.labelSmall?.copyWith(
@@ -610,7 +610,7 @@ class _ChatScreenState extends State<ChatScreen> {
                     fontSize: 10,
                   ),
                 ),
-                if (isOutbound) ...[
+                if (isOutbound) ...<Widget>[
                   const SizedBox(width: 4),
                   _buildDeliveryStatusIcon(msg.status, theme),
                 ],

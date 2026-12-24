@@ -14,7 +14,7 @@ class MakeCallPayload {
 
   final bool isVideo;
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => <String, dynamic>{
         'to': to,
         if (from != null) 'from': from,
         'type': isVideo ? 'video' : 'audio',
@@ -30,7 +30,7 @@ class TransferCallPayload {
 
   final String? reason;
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => <String, dynamic>{
         'target': target,
         if (reason != null) 'reason': reason,
       };

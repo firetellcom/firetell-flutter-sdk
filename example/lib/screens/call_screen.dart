@@ -36,7 +36,7 @@ class _CallScreenState extends State<CallScreen> {
     _speakerOn = widget.call.isSpeakerOn;
     _onHold = widget.call.isHold;
 
-    _stateSub = widget.call.onStateChange.listen((event) {
+    _stateSub = widget.call.onStateChange.listen((({Map<String, dynamic>? data, String? reason, CallState state}) event) {
       if (!mounted) return;
       setState(() => _state = event.state);
 
@@ -56,18 +56,18 @@ class _CallScreenState extends State<CallScreen> {
           event.state == CallState.cancel) {
         _durationTimer?.cancel();
         // Auto-pop after 1.5s
-        Future.delayed(const Duration(milliseconds: 1500), () {
+        Future<void>.delayed(const Duration(milliseconds: 1500), () {
           if (mounted) Navigator.of(context).pop();
         });
       }
     });
 
-    _muteSub = widget.call.onMuteChange.listen((muted) {
+    _muteSub = widget.call.onMuteChange.listen((bool muted) {
       if (!mounted) return;
       setState(() => _muted = muted);
     });
 
-    _speakerSub = widget.call.onSpeakerChange.listen((speaker) {
+    _speakerSub = widget.call.onSpeakerChange.listen((bool speaker) {
       if (!mounted) return;
       setState(() => _speakerOn = speaker);
     });
@@ -87,9 +87,9 @@ class _CallScreenState extends State<CallScreen> {
     _durationTimer?.cancel();
     _durationTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || _callStartTime == null) return;
-      final elapsed = DateTime.now().difference(_callStartTime!);
-      final mins = elapsed.inMinutes.toString().padLeft(2, '0');
-      final secs = (elapsed.inSeconds % 60).toString().padLeft(2, '0');
+      final Duration elapsed = DateTime.now().difference(_callStartTime!);
+      final String mins = elapsed.inMinutes.toString().padLeft(2, '0');
+      final String secs = (elapsed.inSeconds % 60).toString().padLeft(2, '0');
       setState(() => _duration = '$mins:$secs');
     });
   }
@@ -119,10 +119,10 @@ class _CallScreenState extends State<CallScreen> {
   }
 
   void _showTransferDialog() {
-    final controller = TextEditingController();
+    final TextEditingController controller = TextEditingController();
     showDialog(
       context: context,
-      builder: (ctx) => AlertDialog(
+      builder: (BuildContext ctx) => AlertDialog(
         title: const Text('Transfer Call'),
         content: TextField(
           controller: controller,
@@ -133,14 +133,14 @@ class _CallScreenState extends State<CallScreen> {
           ),
           autofocus: true,
         ),
-        actions: [
+        actions: <Widget>[
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
             child: const Text('Cancel'),
           ),
           FilledButton(
             onPressed: () async {
-              final target = controller.text.trim();
+              final String target = controller.text.trim();
               if (target.isNotEmpty) {
                 Navigator.of(ctx).pop();
                 await widget.call.transfer(target);
@@ -155,18 +155,18 @@ class _CallScreenState extends State<CallScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isEnded = _state == CallState.ended ||
+    final ThemeData theme = Theme.of(context);
+    final bool isEnded = _state == CallState.ended ||
         _state == CallState.error ||
         _state == CallState.cancel;
-    final isActive =
+    final bool isActive =
         _state == CallState.active || _state == CallState.onHold;
 
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
       body: SafeArea(
         child: Column(
-          children: [
+          children: <Widget>[
             const Spacer(),
 
             // Caller info
@@ -213,7 +213,7 @@ class _CallScreenState extends State<CallScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
+                  children: <Widget>[
                     // Mute
                     _ControlButton(
                       icon: _muted ? Icons.mic_off : Icons.mic,
@@ -324,7 +324,7 @@ class _ControlButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       mainAxisSize: MainAxisSize.min,
-      children: [
+      children: <Widget>[
         IconButton.filled(
           onPressed: onPressed,
           icon: Icon(icon),
@@ -354,11 +354,11 @@ class _DtmfGrid extends StatelessWidget {
 
   final void Function(String digit) onDigit;
 
-  static const _rows = [
-    ['1', '2', '3'],
-    ['4', '5', '6'],
-    ['7', '8', '9'],
-    ['*', '0', '#'],
+  static const List<List<String>> _rows = <List<String>>[
+    <String>['1', '2', '3'],
+    <String>['4', '5', '6'],
+    <String>['7', '8', '9'],
+    <String>['*', '0', '#'],
   ];
 
   @override
@@ -367,11 +367,11 @@ class _DtmfGrid extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: _rows
           .map(
-            (row) => Row(
+            (List<String> row) => Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: row
                   .map(
-                    (d) => Padding(
+                    (String d) => Padding(
                       padding: const EdgeInsets.all(4),
                       child: SizedBox(
                         width: 56,

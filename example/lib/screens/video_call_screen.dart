@@ -85,7 +85,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
   }
 
   void _setupSubscriptions() {
-    _stateSub = widget.call.onStateChange.listen((event) {
+    _stateSub = widget.call.onStateChange.listen((({Map<String, dynamic>? data, String? reason, CallState state}) event) {
       if (!mounted) return;
       setState(() => _state = event.state);
 
@@ -98,28 +98,28 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
           event.state == CallState.error ||
           event.state == CallState.cancel) {
         _durationTimer?.cancel();
-        Future.delayed(const Duration(milliseconds: 1500), () {
+        Future<void>.delayed(const Duration(milliseconds: 1500), () {
           if (mounted) Navigator.of(context).pop();
         });
       }
     });
 
-    _muteSub = widget.call.onMuteChange.listen((muted) {
+    _muteSub = widget.call.onMuteChange.listen((bool muted) {
       if (!mounted) return;
       setState(() => _muted = muted);
     });
 
-    _cameraSub = widget.call.onCameraChange.listen((off) {
+    _cameraSub = widget.call.onCameraChange.listen((bool off) {
       if (!mounted) return;
       setState(() => _cameraOff = off);
     });
 
-    _speakerSub = widget.call.onSpeakerChange.listen((speaker) {
+    _speakerSub = widget.call.onSpeakerChange.listen((bool speaker) {
       if (!mounted) return;
       setState(() => _speakerOn = speaker);
     });
 
-    _localStreamSub = widget.call.onLocalStream.listen((stream) {
+    _localStreamSub = widget.call.onLocalStream.listen((MediaStream? stream) {
       if (!mounted) return;
       _localRenderer.srcObject = stream;
       setState(() {
@@ -127,7 +127,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
       });
     });
 
-    _remoteStreamSub = widget.call.onRemoteStream.listen((stream) {
+    _remoteStreamSub = widget.call.onRemoteStream.listen((MediaStream? stream) {
       if (!mounted) return;
       _remoteRenderer.srcObject = stream;
       setState(() {
@@ -158,9 +158,9 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
     _durationTimer?.cancel();
     _durationTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted || _callStartTime == null) return;
-      final elapsed = DateTime.now().difference(_callStartTime!);
-      final mins = elapsed.inMinutes.toString().padLeft(2, '0');
-      final secs = (elapsed.inSeconds % 60).toString().padLeft(2, '0');
+      final Duration elapsed = DateTime.now().difference(_callStartTime!);
+      final String mins = elapsed.inMinutes.toString().padLeft(2, '0');
+      final String secs = (elapsed.inSeconds % 60).toString().padLeft(2, '0');
       setState(() => _duration = '$mins:$secs');
     });
   }
@@ -192,9 +192,9 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
     double minY,
     double maxY,
   ) {
-    final current = _pipPosition ?? Offset(maxX, minY);
-    final newX = (current.dx + details.delta.dx).clamp(minX, maxX);
-    final newY = (current.dy + details.delta.dy).clamp(minY, maxY);
+    final Offset current = _pipPosition ?? Offset(maxX, minY);
+    final double newX = (current.dx + details.delta.dx).clamp(minX, maxX);
+    final double newY = (current.dy + details.delta.dy).clamp(minY, maxY);
     setState(() {
       _pipPosition = Offset(newX, newY);
     });
@@ -202,7 +202,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
 
   void _onPipPanEnd(double minX, double maxX, double screenWidth) {
     if (_pipPosition == null) return;
-    final snapX = (_pipPosition!.dx + _pipWidth / 2 < screenWidth / 2)
+    final double snapX = (_pipPosition!.dx + _pipWidth / 2 < screenWidth / 2)
         ? minX
         : maxX;
     setState(() {
@@ -213,25 +213,25 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final screenSize = MediaQuery.sizeOf(context);
-    final padding = MediaQuery.paddingOf(context);
+    final ThemeData theme = Theme.of(context);
+    final Size screenSize = MediaQuery.sizeOf(context);
+    final EdgeInsets padding = MediaQuery.paddingOf(context);
 
-    const minX = 16.0;
-    final maxX = screenSize.width - _pipWidth - 16.0;
-    final minY = padding.top + 60.0;
-    final maxY = screenSize.height - padding.bottom - _pipHeight - 110.0;
+    const double minX = 16.0;
+    final double maxX = screenSize.width - _pipWidth - 16.0;
+    final double minY = padding.top + 60.0;
+    final double maxY = screenSize.height - padding.bottom - _pipHeight - 110.0;
 
     // Initialize PiP position to top-right on first layout
     _pipPosition ??= Offset(maxX, minY);
 
-    final isEnded = _state == CallState.ended ||
+    final bool isEnded = _state == CallState.ended ||
         _state == CallState.error ||
         _state == CallState.cancel;
-    final isActive =
+    final bool isActive =
         _state == CallState.active || _state == CallState.onHold;
 
-    final displayName = widget.call.fromName.isNotEmpty
+    final String displayName = widget.call.fromName.isNotEmpty
         ? widget.call.fromName
         : widget.call.to.isNotEmpty
             ? widget.call.to
@@ -240,7 +240,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
     return Scaffold(
       backgroundColor: Colors.black,
       body: Stack(
-        children: [
+        children: <Widget>[
           // ─── Remote Video View (Fullscreen) ──────────────────────────
           if (_hasRemoteVideo && isActive)
             Positioned.fill(
@@ -256,7 +256,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
                 child: Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
-                    children: [
+                    children: <Widget>[
                       CircleAvatar(
                         radius: 48,
                         backgroundColor:
@@ -303,7 +303,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Row(
-                  children: [
+                  children: <Widget>[
                     Container(
                       padding: const EdgeInsets.symmetric(
                           horizontal: 12, vertical: 6),
@@ -313,7 +313,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
                       ),
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
-                        children: [
+                        children: <Widget>[
                           Icon(
                             Icons.videocam,
                             size: 16,
@@ -359,7 +359,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
               top: _pipPosition?.dy ?? minY,
               child: GestureDetector(
                 onPanStart: (_) => setState(() => _isDraggingPip = true),
-                onPanUpdate: (details) =>
+                onPanUpdate: (DragUpdateDetails details) =>
                     _onPipPanUpdate(details, minX, maxX, minY, maxY),
                 onPanEnd: (_) =>
                     _onPipPanEnd(minX, maxX, screenSize.width),
@@ -379,7 +379,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
                             : Colors.white.withValues(alpha: 0.2),
                         width: _isDraggingPip ? 2.0 : 1.5,
                       ),
-                      boxShadow: [
+                      boxShadow: <BoxShadow>[
                         BoxShadow(
                           color: Colors.black.withValues(
                               alpha: _isDraggingPip ? 0.6 : 0.4),
@@ -392,7 +392,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
                         ? const Center(
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
-                              children: [
+                              children: <Widget>[
                                 Icon(Icons.videocam_off,
                                     color: Colors.white54, size: 28),
                                 SizedBox(height: 4),
@@ -427,7 +427,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
                 decoration: BoxDecoration(
                   color: const Color(0xFF1E2026).withValues(alpha: 0.9),
                   borderRadius: BorderRadius.circular(36),
-                  boxShadow: [
+                  boxShadow: <BoxShadow>[
                     BoxShadow(
                       color: Colors.black.withValues(alpha: 0.5),
                       blurRadius: 20,
@@ -437,7 +437,7 @@ class _VideoCallScreenState extends State<VideoCallScreen> {
                 ),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                  children: [
+                  children: <Widget>[
                     // Mute / Unmute Mic
                     _VideoButton(
                       icon: _muted ? Icons.mic_off : Icons.mic,
@@ -530,7 +530,7 @@ class _VideoButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       mainAxisSize: MainAxisSize.min,
-      children: [
+      children: <Widget>[
         IconButton.filled(
           onPressed: onPressed,
           icon: Icon(icon, size: 22),

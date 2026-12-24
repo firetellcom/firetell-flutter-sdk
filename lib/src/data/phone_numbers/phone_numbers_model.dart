@@ -5,7 +5,8 @@ class ListPhoneNumbersQuery {
   final int page;
   final int limit;
 
-  Map<String, String> toQueryParams() => {'page': '$page', 'limit': '$limit'};
+  Map<String, String> toQueryParams() =>
+      <String, String>{'page': '$page', 'limit': '$limit'};
 }
 
 /// Represents a phone number (DID) accessible by an agent or team.
@@ -38,7 +39,7 @@ class PhoneNumber {
           : null,
       enableOutbound: json['enable_outbound'] as bool? ?? true,
       sharedTeamsId: (json['shared_teams_id'] as List<dynamic>?)
-          ?.map((e) => e.toString())
+          ?.map((dynamic value) => value.toString())
           .toList(),
       createdAt: json['created_at'] != null
           ? DateTime.tryParse(json['created_at'].toString())
@@ -123,8 +124,9 @@ class PhoneNumbersResponse {
   });
 
   factory PhoneNumbersResponse.fromJson(Map<String, dynamic> json) {
-    final rawList = json['data'] as List<dynamic>? ?? [];
-    final meta = json['meta'] as Map<String, dynamic>? ?? {};
+    final List<dynamic> rawList = json['data'] as List<dynamic>? ?? <dynamic>[];
+    final Map<String, dynamic> meta =
+        json['meta'] as Map<String, dynamic>? ?? <String, dynamic>{};
 
     return PhoneNumbersResponse(
       data: rawList

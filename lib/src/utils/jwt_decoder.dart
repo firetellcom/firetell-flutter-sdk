@@ -14,14 +14,15 @@ class JwtDecoder {
   /// Returns `null` if the token is malformed or missing required claims.
   static JwtPayload? decode(String jwt) {
     try {
-      final parts = jwt.split('.');
+      final List<String> parts = jwt.split('.');
       if (parts.length < 2) return null;
 
-      final payload = parts[1];
+      final String payload = parts[1];
       // Normalize base64url to base64
-      final normalized = base64Url.normalize(payload);
-      final jsonString = utf8.decode(base64Url.decode(normalized));
-      final json = jsonDecode(jsonString) as Map<String, dynamic>;
+      final String normalized = base64Url.normalize(payload);
+      final String jsonString = utf8.decode(base64Url.decode(normalized));
+      final Map<String, dynamic> json =
+          jsonDecode(jsonString) as Map<String, dynamic>;
 
       // Require `sub` and `domain` claims (same as browser SDK)
       if (json['sub'] == null || json['domain'] == null) return null;
@@ -41,14 +42,14 @@ class JwtDecoder {
     Duration skew = const Duration(seconds: 30),
   }) {
     try {
-      final parts = token.split('.');
+      final List<String> parts = token.split('.');
       if (parts.length < 2) return false;
-      final json = jsonDecode(
+      final Object? json = jsonDecode(
         utf8.decode(base64Url.decode(base64Url.normalize(parts[1]))),
       );
-      final exp = json is Map ? json['exp'] : null;
+      final Object? exp = json is Map ? json['exp'] : null;
       if (exp is! num) return false;
-      final nowSec = DateTime.now().millisecondsSinceEpoch / 1000;
+      final double nowSec = DateTime.now().millisecondsSinceEpoch / 1000;
       return nowSec >= exp - skew.inSeconds;
     } catch (_) {
       return false;

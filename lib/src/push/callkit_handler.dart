@@ -71,16 +71,16 @@ class CallKitHandler {
 
   /// Active ring params indexed by **server call ID**, kept for lookup on
   /// answer/decline.
-  final Map<String, CallRingParams> _pendingCalls = {};
+  final Map<String, CallRingParams> _pendingCalls = <String, CallRingParams>{};
 
   /// Active CallSession instances being set up (prevents duplicate answer handling).
   /// Also indexed by **server call ID**.
-  final Map<String, CallSession> _connectingCalls = {};
+  final Map<String, CallSession> _connectingCalls = <String, CallSession>{};
 
   StreamSubscription<callkit.CallEvent?>? _callKitSubscription;
 
   /// Convenience accessor for the call ID mapper singleton.
-  final _mapper = CallIdMapper.instance;
+  final CallIdMapper _mapper = CallIdMapper.instance;
 
   /// Show the native incoming call UI (CallKit on iOS, notification on Android).
   ///
@@ -102,14 +102,14 @@ class CallKitHandler {
 
     // iOS CallKit requires a UUID — map server ID → UUID and persist the
     // mapping so we can reverse-lookup on accept/decline/end events.
-    final iosUuid = _mapper.register(params.callId);
+    final String iosUuid = _mapper.register(params.callId);
 
     developer.log(
       'CallKitHandler: showIncomingCall serverCallId=${params.callId} iosUuid=$iosUuid',
       name: 'FiretellSDK',
     );
 
-    final callKitParams = CallKitParams(
+    final CallKitParams callKitParams = CallKitParams(
       id: iosUuid,
       nameCaller: params.callerName.isNotEmpty
           ? params.callerName
@@ -157,7 +157,7 @@ class CallKitHandler {
   Future<void> dismissIncomingCall(String serverCallId) async {
     _pendingCalls.remove(serverCallId);
     // Resolve the iOS UUID that was registered when showIncomingCall() ran.
-    final iosUuid = _mapper.uuidFromServerId(serverCallId) ?? serverCallId;
+    final String iosUuid = _mapper.uuidFromServerId(serverCallId) ?? serverCallId;
     _mapper.remove(serverCallId);
     await FlutterCallkitIncoming.endCall(iosUuid);
   }
@@ -205,13 +205,13 @@ class CallKitHandler {
   /// This is the critical path: must quickly connect WS + setup WebRTC
   /// before the call times out on the server side.
   Future<void> _handleAccept(callkit.CallEvent event) async {
-    final serverCallId = _extractServerCallId(event);
+    final String? serverCallId = _extractServerCallId(event);
     if (serverCallId == null) return;
 
-    var params = _pendingCalls.remove(serverCallId);
+    CallRingParams? params = _pendingCalls.remove(serverCallId);
     if (params == null && event is callkit.CallEventActionCallAccept) {
       // Fallback: reconstruct from the `extra` map we stored in showIncomingCall.
-      final extra = event.callKitParams.extra;
+      final Map<String, dynamic>? extra = event.callKitParams.extra;
       if (extra != null) {
         params = CallRingParams.fromMap(extra);
       }
@@ -228,12 +228,12 @@ class CallKitHandler {
     if (_connectingCalls.containsKey(serverCallId)) return;
 
     // Resolve iOS UUID for any CallKit calls needed in the error path.
-    final iosUuid =
+    final String iosUuid =
         _mapper.uuidFromServerId(serverCallId) ?? serverCallId;
 
     try {
       // 1. Connect per-call WebSocket (authenticated via call_token)
-      final call = await client.handlePushIncomingCall(params);
+      final IncomingCall call = await client.handlePushIncomingCall(params);
       _connectingCalls[serverCallId] = call;
 
       // 2. Setup WebRTC media + send SDP answer
@@ -261,12 +261,12 @@ class CallKitHandler {
   ///
   /// Uses fast HTTP reject (no WS needed) — ~50ms response time.
   Future<void> _handleDecline(callkit.CallEvent event) async {
-    final serverCallId = _extractServerCallId(event);
+    final String? serverCallId = _extractServerCallId(event);
     if (serverCallId == null) return;
 
-    var params = _pendingCalls.remove(serverCallId);
+    CallRingParams? params = _pendingCalls.remove(serverCallId);
     if (params == null && event is callkit.CallEventActionCallDecline) {
-      final extra = event.callKitParams.extra;
+      final Map<String, dynamic>? extra = event.callKitParams.extra;
       if (extra != null) {
         params = CallRingParams.fromMap(extra);
       }
@@ -277,7 +277,7 @@ class CallKitHandler {
     if (params == null) return;
 
     // Fast HTTP reject using call_token — no WebSocket needed
-    final call = IncomingCall.fromPush(iceServers: client.iceServers);
+    final IncomingCall call = IncomingCall.fromPush(iceServers: client.iceServers);
     call.callId = serverCallId;
     await call.rejectViaHttp(
       baseUrl: client.baseUrl,
@@ -289,20 +289,20 @@ class CallKitHandler {
 
   /// Call ended from the native UI (e.g. user pulled down notification).
   Future<void> _handleEnded(callkit.CallEvent event) async {
-    final serverCallId = _extractServerCallId(event);
+    final String? serverCallId = _extractServerCallId(event);
     if (serverCallId == null) return;
 
     _pendingCalls.remove(serverCallId);
     _mapper.remove(serverCallId);
 
     // If there's an active call, hang it up
-    final activeCall = client.activeCalls[serverCallId];
+    final CallSession? activeCall = client.activeCalls[serverCallId];
     if (activeCall != null) {
       await activeCall.hangup();
     }
 
     // If there's a connecting call, destroy it
-    final connectingCall = _connectingCalls.remove(serverCallId);
+    final CallSession? connectingCall = _connectingCalls.remove(serverCallId);
     if (connectingCall != null) {
       await connectingCall.destroy(sendHangup: true);
     }
@@ -310,7 +310,7 @@ class CallKitHandler {
 
   /// Call timed out (ring expired).
   Future<void> _handleTimeout(callkit.CallEvent event) async {
-    final serverCallId = _extractServerCallId(event);
+    final String? serverCallId = _extractServerCallId(event);
     if (serverCallId == null) return;
 
     _pendingCalls.remove(serverCallId);
@@ -331,11 +331,11 @@ class CallKitHandler {
   /// Android where IDs are not UUIDs, or for non-push calls), the raw
   /// value from the event is returned as a fallback.
   String? _extractServerCallId(callkit.CallEvent event) {
-    final rawId = _extractRawCallKitId(event);
+    final String? rawId = _extractRawCallKitId(event);
     if (rawId == null) return null;
 
     // Attempt to resolve iOS UUID → server call ID.
-    final serverId = _mapper.serverIdFromUuid(rawId);
+    final String? serverId = _mapper.serverIdFromUuid(rawId);
     if (serverId != null) return serverId;
 
     // Fallback: the raw ID may already be a server call ID (Android, or

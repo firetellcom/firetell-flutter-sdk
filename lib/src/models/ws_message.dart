@@ -17,7 +17,7 @@ class WsEventMessage {
   /// Event payload data.
   final Map<String, dynamic>? data;
 
-  Map<String, dynamic> toJson() => {
+  Map<String, dynamic> toJson() => <String, dynamic>{
         'event': event,
         if (data != null) 'data': data,
       };

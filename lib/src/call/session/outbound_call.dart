@@ -58,7 +58,7 @@ class OutboundCall extends CallSession {
           .timeout(stepTimeout);
 
       // 5. Send the offer: the callee's phone starts ringing
-      _webSocket.send(WsEvents.callOffer, {'sdp': offer.sdp});
+      _webSocket.send(WsEvents.callOffer, <String, dynamic>{'sdp': offer.sdp});
       _isRingbackNeeded = true;
       _ringbackController.add(true);
     } catch (_) {

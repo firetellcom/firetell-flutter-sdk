@@ -42,7 +42,8 @@ class FakeBackend {
           if (request.url.path == '/api/v1') {
             return _streamed(
               http.Response(
-                jsonEncode({'ws_servers': webSocketServers}),
+                jsonEncode(
+                    <String, List<String>>{'ws_servers': webSocketServers}),
                 200,
               ),
             );

@@ -78,7 +78,8 @@ class IncomingCall extends CallSession {
       final RTCSessionDescription answer = await _webrtc.createAnswer();
 
       // 4. Send the answer: the call is active once media connects
-      _webSocket.send(WsEvents.callAnswer, {'sdp': answer.sdp});
+      _webSocket
+          .send(WsEvents.callAnswer, <String, dynamic>{'sdp': answer.sdp});
       _changeState(CallState.answered);
       _activateIfReady();
     } catch (_) {
@@ -105,11 +106,11 @@ class IncomingCall extends CallSession {
     try {
       await http.post(
         Uri.parse('$baseUrl${ApiEndpoints.reject(callId!)}'),
-        headers: {
+        headers: <String, String>{
           'Authorization': 'Bearer $callToken',
           'Content-Type': 'application/json',
         },
-        body: jsonEncode({'reason': 'declined'}),
+        body: jsonEncode(<String, String>{'reason': 'declined'}),
       );
     } catch (_) {
       // Best effort: the call ends locally anyway
@@ -143,7 +144,8 @@ class IncomingCall extends CallSession {
       return;
     }
 
-    final Map<String, dynamic> data = serverMessage.data ?? const {};
+    final Map<String, dynamic> data =
+        serverMessage.data ?? const <String, dynamic>{};
     final Object? sdp = data['sdp'];
     final Object? offerSdp = sdp is Map ? sdp['sdp'] : sdp;
     if (offerSdp is String && !_callerOffer.isCompleted) {

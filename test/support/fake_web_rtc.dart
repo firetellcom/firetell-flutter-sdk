@@ -49,24 +49,24 @@ class FakeWebRtc {
   void emitPeerEvent(Map<String, dynamic> event) => _peerEvents?.success(event);
 
   void emitIceState(String state) =>
-      emitPeerEvent({'event': 'iceConnectionState', 'state': state});
+      emitPeerEvent(<String, dynamic>{'event': 'iceConnectionState', 'state': state});
 
-  void emitCandidate(String candidate) => emitPeerEvent({
+  void emitCandidate(String candidate) => emitPeerEvent(<String, dynamic>{
         'event': 'onCandidate',
-        'candidate': {
+        'candidate': <String, Object>{
           'candidate': candidate,
           'sdpMid': '0',
           'sdpMLineIndex': 0,
         },
       });
 
-  void emitRemoteTrack() => emitPeerEvent({
+  void emitRemoteTrack() => emitPeerEvent(<String, dynamic>{
         'event': 'onTrack',
-        'streams': [
-          {
+        'streams': <Map<String, Object>>[
+          <String, Object>{
             'streamId': 'remote_1',
             'ownerTag': _peerConnectionId,
-            'audioTracks': [_track('remote_audio', 'audio')],
+            'audioTracks': <Map<String, dynamic>>[_track('remote_audio', 'audio')],
             'videoTracks': <dynamic>[],
           },
         ],
@@ -74,29 +74,29 @@ class FakeWebRtc {
         'receiver': _receiver,
       });
 
-  Map<String, dynamic> _track(String id, String kind) => {
+  Map<String, dynamic> _track(String id, String kind) => <String, dynamic>{
         'id': id,
         'label': id,
         'kind': kind,
         'enabled': true,
       };
 
-  Map<String, dynamic> get _parameters => {
+  Map<String, dynamic> get _parameters => <String, dynamic>{
         'transactionId': '1',
-        'rtcp': {'cname': '', 'reducedSize': false},
+        'rtcp': <String, Object>{'cname': '', 'reducedSize': false},
         'encodings': <dynamic>[],
         'headerExtensions': <dynamic>[],
         'codecs': <dynamic>[],
       };
 
-  Map<String, dynamic> get _sender => {
+  Map<String, dynamic> get _sender => <String, dynamic>{
         'senderId': 'sender_1',
         'track': _track('local_audio', 'audio'),
         'rtpParameters': _parameters,
         'ownsTrack': true,
       };
 
-  Map<String, dynamic> get _receiver => {
+  Map<String, dynamic> get _receiver => <String, dynamic>{
         'receiverId': 'receiver_1',
         'track': _track('remote_audio', 'audio'),
         'rtpParameters': _parameters,
@@ -106,22 +106,22 @@ class FakeWebRtc {
     calls.add(call);
     switch (call.method) {
       case 'createPeerConnection':
-        return {'peerConnectionId': _peerConnectionId};
+        return <String, String>{'peerConnectionId': _peerConnectionId};
       case 'getUserMedia':
         await microphonePrompt;
         if (denyMicrophone) throw PlatformException(code: 'denied');
         final bool hasVideo = call.arguments['constraints']['video'] == true;
-        return {
+        return <String, Object>{
           'streamId': 'local_1',
-          'audioTracks': [_track('local_audio', 'audio')],
-          'videoTracks': [if (hasVideo) _track('local_video', 'video')],
+          'audioTracks': <Map<String, dynamic>>[_track('local_audio', 'audio')],
+          'videoTracks': <Map<String, dynamic>>[if (hasVideo) _track('local_video', 'video')],
         };
       case 'addTrack':
         return _sender;
       case 'getTransceivers':
-        return {
-          'transceivers': [
-            {
+        return <String, List<Map<String, Object>>>{
+          'transceivers': <Map<String, Object>>[
+            <String, Object>{
               'transceiverId': 'transceiver_1',
               'direction': 'sendrecv',
               'mid': '0',
@@ -132,7 +132,7 @@ class FakeWebRtc {
         };
       case 'createOffer' || 'createAnswer':
         _localType = call.method == 'createOffer' ? 'offer' : 'answer';
-        return {'type': _localType, 'sdp': 'v=0 initial'};
+        return <String, String>{'type': _localType, 'sdp': 'v=0 initial'};
       case 'setRemoteDescription':
         final String type = call.arguments['description']['type'] as String;
         if (type == refusedSdpType) throw PlatformException(code: 'refused');
@@ -142,12 +142,12 @@ class FakeWebRtc {
         Future<void>.delayed(
           const Duration(milliseconds: 20),
           () => emitPeerEvent(
-            {'event': 'iceGatheringState', 'state': 'complete'},
+            <String, dynamic>{'event': 'iceGatheringState', 'state': 'complete'},
           ),
         );
         return null;
       case 'getLocalDescription':
-        return {'type': _localType, 'sdp': localSdp};
+        return <String, String>{'type': _localType, 'sdp': localSdp};
       default:
         return null;
     }
@@ -158,4 +158,4 @@ class FakeWebRtc {
 Object? iceServersOf(FakeWebRtc webRtc) => (webRtc
     .callsTo('createPeerConnection')
     .first
-    .arguments['configuration'] as Map)['iceServers'];
+    .arguments['configuration'] as Map<dynamic, dynamic>)['iceServers'];

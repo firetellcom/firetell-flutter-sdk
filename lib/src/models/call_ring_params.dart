@@ -75,8 +75,10 @@ class CallRingParams {
   }) {
     final Object? from = data['from'];
     final Object? to = data['to'];
-    final Map<dynamic, dynamic> caller = from is Map ? from : const {};
-    final Map<dynamic, dynamic> callee = to is Map ? to : const {};
+    final Map<dynamic, dynamic> caller =
+        from is Map ? from : const <dynamic, dynamic>{};
+    final Map<dynamic, dynamic> callee =
+        to is Map ? to : const <dynamic, dynamic>{};
     return CallRingParams(
       callId: callId,
       callToken: data['call_token'] as String? ?? '',
@@ -108,7 +110,7 @@ class CallRingParams {
   final bool isVideo;
   final String? workspaceId;
 
-  Map<String, dynamic> toMap() => {
+  Map<String, dynamic> toMap() => <String, dynamic>{
         'call_id': callId,
         'call_token': callToken,
         'ws_url': wsUrl,

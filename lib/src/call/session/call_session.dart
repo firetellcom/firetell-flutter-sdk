@@ -131,7 +131,12 @@ abstract class CallSession {
 
   final StreamController<
           ({CallState state, String? reason, Map<String, dynamic>? data})>
-      _stateController = StreamController.broadcast();
+      _stateController = StreamController<
+          ({
+            CallState state,
+            String? reason,
+            Map<String, dynamic>? data
+          })>.broadcast();
   final StreamController<bool> _muteController =
       StreamController<bool>.broadcast();
   final StreamController<bool> _cameraController =
@@ -197,7 +202,7 @@ abstract class CallSession {
     if (target.isEmpty) throw ArgumentError('Target is required');
     if (callId == null) return;
 
-    _webSocket.send(WsEvents.callTransfer, {
+    _webSocket.send(WsEvents.callTransfer, <String, dynamic>{
       'target': target,
       if (reason != null) 'reason': reason,
     });
@@ -250,7 +255,7 @@ abstract class CallSession {
     _requireActive(muted ? 'mute' : 'unmute');
     _webrtc.setMicrophoneEnabled(!muted);
     isMuted = muted;
-    _webSocket.send(WsEvents.callMute, {'muted': muted});
+    _webSocket.send(WsEvents.callMute, <String, dynamic>{'muted': muted});
     _muteController.add(muted);
   }
 
@@ -265,7 +270,7 @@ abstract class CallSession {
     if (localStream == null) return;
     _webrtc.setCameraEnabled(!off);
     isCameraOff = off;
-    _webSocket.send(WsEvents.callCamera, {'muted': off});
+    _webSocket.send(WsEvents.callCamera, <String, dynamic>{'muted': off});
     _cameraController.add(off);
   }
 
@@ -285,7 +290,8 @@ abstract class CallSession {
   void sendDTMF(String digit, {int duration = 250}) {
     _requireActive('send DTMF');
     if (callId == null) return;
-    _webSocket.send(WsEvents.callDtmf, {'digit': digit, 'duration': duration});
+    _webSocket.send(WsEvents.callDtmf,
+        <String, dynamic>{'digit': digit, 'duration': duration});
   }
 
   /// Puts the call on hold.
@@ -312,7 +318,7 @@ abstract class CallSession {
   ) async {
     if (callId == null || !_webrtc.isOpen) return;
     final RTCSessionDescription offer = await _webrtc.renegotiate(direction);
-    _webSocket.send(event, {'sdp': offer.sdp});
+    _webSocket.send(event, <String, dynamic>{'sdp': offer.sdp});
     _changeState(nextState);
   }
 
@@ -337,7 +343,8 @@ abstract class CallSession {
       case WsEvents.callCamera:
         // The other party turned their camera on or off
         final bool enabled = data?['enabled'] != false;
-        _notifyApp(_callState, data: {'event': 'camera', 'enabled': enabled});
+        _notifyApp(_callState,
+            data: <String, dynamic>{'event': 'camera', 'enabled': enabled});
       case WsEvents.callEnded ||
             WsEvents.callRejected ||
             WsEvents.callCanceled ||

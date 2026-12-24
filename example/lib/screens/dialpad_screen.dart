@@ -15,10 +15,10 @@ class DialpadScreen extends StatefulWidget {
 }
 
 class _DialpadScreenState extends State<DialpadScreen> {
-  final _numberController = TextEditingController();
+  final TextEditingController _numberController = TextEditingController();
   bool _calling = false;
   bool _loadingNumbers = false;
-  List<PhoneNumber> _phoneNumbers = [];
+  List<PhoneNumber> _phoneNumbers = <PhoneNumber>[];
   String? _selectedCallerId;
 
   @override
@@ -36,13 +36,13 @@ class _DialpadScreenState extends State<DialpadScreen> {
   Future<void> _loadPhoneNumbers() async {
     setState(() => _loadingNumbers = true);
     try {
-      final numbers = await widget.client.getPhoneNumbers();
+      final List<PhoneNumber> numbers = await widget.client.getPhoneNumbers();
       if (!mounted) return;
       setState(() {
         _phoneNumbers = numbers;
         // Auto-select first outbound-enabled number if available
-        final defaultOutbound = numbers
-            .where((n) => n.enableOutbound)
+        final PhoneNumber? defaultOutbound = numbers
+            .where((PhoneNumber n) => n.enableOutbound)
             .firstOrNull ?? numbers.firstOrNull;
         if (defaultOutbound != null) {
           _selectedCallerId = defaultOutbound.number;
@@ -60,20 +60,20 @@ class _DialpadScreenState extends State<DialpadScreen> {
   }
 
   void _backspace() {
-    final text = _numberController.text;
+    final String text = _numberController.text;
     if (text.isNotEmpty) {
       _numberController.text = text.substring(0, text.length - 1);
     }
   }
 
   Future<void> _makeCall({bool isVideo = false}) async {
-    final to = _numberController.text.trim();
+    final String to = _numberController.text.trim();
     if (to.isEmpty) return;
 
     setState(() => _calling = true);
 
     try {
-      final call = await widget.client.makeOutboundCall(
+      final OutboundCall call = await widget.client.makeOutboundCall(
         to: to,
         from: _selectedCallerId,
         isVideo: isVideo,
@@ -82,7 +82,7 @@ class _DialpadScreenState extends State<DialpadScreen> {
       if (!mounted) return;
 
       Navigator.of(context).pushReplacement(
-        MaterialPageRoute(
+        MaterialPageRoute<void>(
           builder: (_) => isVideo
               ? VideoCallScreen(call: call)
               : CallScreen(call: call),
@@ -99,11 +99,11 @@ class _DialpadScreenState extends State<DialpadScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const digits = [
-      ['1', '2', '3'],
-      ['4', '5', '6'],
-      ['7', '8', '9'],
-      ['*', '0', '#'],
+    const List<List<String>> digits = <List<String>>[
+      <String>['1', '2', '3'],
+      <String>['4', '5', '6'],
+      <String>['7', '8', '9'],
+      <String>['*', '0', '#'],
     ];
 
     return Scaffold(
@@ -112,14 +112,14 @@ class _DialpadScreenState extends State<DialpadScreen> {
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(
-            children: [
+            children: <Widget>[
               // Caller ID selector (DID)
               if (_loadingNumbers)
                 const Padding(
                   padding: EdgeInsets.only(bottom: 12),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
+                    children: <Widget>[
                       SizedBox(
                         height: 16,
                         width: 16,
@@ -146,13 +146,13 @@ class _DialpadScreenState extends State<DialpadScreen> {
                           EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       border: OutlineInputBorder(),
                     ),
-                    items: [
+                    items: <DropdownMenuItem<String?>>[
                       const DropdownMenuItem<String?>(
                         value: null,
                         child: Text('Default (Extension)'),
                       ),
                       ..._phoneNumbers.map(
-                        (p) => DropdownMenuItem<String?>(
+                        (PhoneNumber p) => DropdownMenuItem<String?>(
                           value: p.number,
                           child: Text(
                             p.displayLabel,
@@ -161,7 +161,7 @@ class _DialpadScreenState extends State<DialpadScreen> {
                         ),
                       ),
                     ],
-                    onChanged: (val) => setState(() => _selectedCallerId = val),
+                    onChanged: (String? val) => setState(() => _selectedCallerId = val),
                   ),
                 ),
 
@@ -188,13 +188,13 @@ class _DialpadScreenState extends State<DialpadScreen> {
 
             // Digit grid
             ...digits.map(
-              (row) => Padding(
+              (List<String> row) => Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: row
                       .map(
-                        (digit) => Padding(
+                        (String digit) => Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                           child: SizedBox(
                             width: 72,
@@ -218,7 +218,7 @@ class _DialpadScreenState extends State<DialpadScreen> {
             // Call buttons (Audio & Video)
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
-              children: [
+              children: <Widget>[
                 // Audio call
                 SizedBox(
                   width: 64,
