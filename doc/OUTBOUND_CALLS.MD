@@ -2,6 +2,10 @@
 
 ## Making a Call
 
+Your app requests the microphone permission (and the camera one for video)
+**before** calling `makeOutboundCall`. The SDK does not manage permissions: if the
+microphone cannot be opened, `makeOutboundCall` throws and nobody is called.
+
 ```dart
 final call = await client.makeOutboundCall(
   to: '+1234567890',      // Phone number, extension, or SIP URI
@@ -19,7 +23,7 @@ final call = await client.makeOutboundCall(
 5. **SDP offer sent** — The gathered SDP is sent via `call.offer` WebSocket event
 
 If creating the SDP offer or opening the WebSocket takes more than 30 seconds,
-`makeOutboundCall` throws a `TimeoutException`. The microphone prompt and the
+`makeOutboundCall` throws a `TimeoutException`. Opening the microphone and the
 REST call have no time limit.
 
 ### Parameters
