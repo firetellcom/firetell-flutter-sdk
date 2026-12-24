@@ -26,7 +26,6 @@ class SseStreamClient {
       StreamController<SseConnectionState>.broadcast();
 
   http.Client _httpClient = http.Client();
-  bool _isClosed = false;
 
   /// The JSON of each event, as the server sent it. Its name is in `event`.
   Stream<Map<String, dynamic>> get events => _eventController.stream;
@@ -36,7 +35,7 @@ class SseStreamClient {
   /// Connects and receives events until [close]. Connects again whenever the
   /// connection drops.
   Future<void> receiveEvents() async {
-    while (!_isClosed) {
+    while (!_eventController.isClosed) {
       _stateController.add(SseConnectionState.connecting);
       try {
         // 1. Open the connection
@@ -78,7 +77,7 @@ class SseStreamClient {
       } catch (_) {
         // No network, the server refused, or close() was called
       }
-      if (_isClosed) return;
+      if (_eventController.isClosed) return;
 
       // 3. Wait before connecting again
       _httpClient.close();
@@ -90,12 +89,11 @@ class SseStreamClient {
 
   /// Stops for good. Safe to call twice.
   void close() {
-    if (_isClosed) return;
-    _isClosed = true;
+    if (_eventController.isClosed) return;
+    _eventController.close(); // also ends the loop of receiveEvents()
     _httpClient.close();
     _stateController
       ..add(SseConnectionState.disconnected)
       ..close();
-    _eventController.close();
   }
 }
