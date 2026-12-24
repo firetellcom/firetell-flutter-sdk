@@ -1,258 +1,106 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:math';
 
 import 'package:http/http.dart' as http;
-
-/// Parsed SSE event from the server event stream.
-class SseEvent {
-  const SseEvent({
-    required this.event,
-    required this.data,
-    this.id,
-  });
-
-  /// Event type (defaults to `"message"` if not specified by server).
-  final String event;
-
-  /// Parsed event data (JSON-decoded if valid JSON, otherwise raw string).
-  final dynamic data;
-
-  /// Optional event ID from the server.
-  final String? id;
-
-  @override
-  String toString() => 'SseEvent(event: $event)';
-}
 
 /// Connection state of the SSE stream.
 enum SseConnectionState { connecting, connected, disconnected }
 
-/// Lightweight SSE (Server-Sent Events) stream client with
-/// `Authorization: Bearer` header support.
-///
-/// Uses `http` package streamed requests to maintain a long-lived
-/// connection. Parses the `text/event-stream` format and auto-reconnects
-/// with exponential backoff on disconnection.
-///
-/// This is a Dart port of the browser SDK's `SseStreamClient`.
+/// Receives server events (SSE) until it is closed.
 class SseStreamClient {
   SseStreamClient({
     required this.url,
-    this.token,
-    this.headers,
-    this.initialReconnectDelay = const Duration(seconds: 3),
-    this.maxReconnectDelay = const Duration(seconds: 60),
+    required this.token,
+    this.reconnectDelay = const Duration(seconds: 3),
   });
 
-  /// SSE endpoint URL.
   final String url;
+  final String token;
 
-  /// Bearer token for the `Authorization` header.
-  final String? token;
+  /// Wait before connecting again.
+  final Duration reconnectDelay;
 
-  /// Additional HTTP headers to send.
-  final Map<String, String>? headers;
-
-  /// Initial delay before first reconnection attempt.
-  final Duration initialReconnectDelay;
-
-  /// Maximum reconnection delay (caps exponential backoff).
-  final Duration maxReconnectDelay;
-
-  final StreamController<SseEvent> _eventController = StreamController<SseEvent>.broadcast();
+  final StreamController<Map<String, dynamic>> _eventController =
+      StreamController<Map<String, dynamic>>.broadcast();
   final StreamController<SseConnectionState> _stateController =
       StreamController<SseConnectionState>.broadcast();
 
-  http.Client? _httpClient;
-  StreamSubscription<List<int>>? _streamSubscription;
-  Timer? _reconnectTimer;
-  Duration _currentReconnectDelay = Duration.zero;
-  bool _isExplicitlyClosed = false;
-  bool _connected = false;
+  http.Client _httpClient = http.Client();
+  bool _isClosed = false;
 
-  /// Stream of parsed SSE events.
-  Stream<SseEvent> get events => _eventController.stream;
+  /// The JSON of each event, as the server sent it. Its name is in `event`.
+  Stream<Map<String, dynamic>> get events => _eventController.stream;
 
-  /// Stream of connection state changes.
   Stream<SseConnectionState> get connectionState => _stateController.stream;
 
-  /// Whether the stream is currently connected.
-  bool get isConnected => _connected;
+  /// Connects and receives events until [close]. Connects again whenever the
+  /// connection drops.
+  Future<void> receiveEvents() async {
+    while (!_isClosed) {
+      _stateController.add(SseConnectionState.connecting);
+      try {
+        // 1. Open the connection
+        final http.Request request = http.Request('GET', Uri.parse(url))
+          ..headers['Accept'] = 'text/event-stream'
+          ..headers['Cache-Control'] = 'no-cache'
+          ..headers['Authorization'] = 'Bearer $token';
+        final http.StreamedResponse response = await _httpClient.send(request);
+        if (response.statusCode != 200) throw StateError('SSE refused');
+        _stateController.add(SseConnectionState.connected);
 
-  /// Start or restart the SSE connection.
-  void connect() {
-    _isExplicitlyClosed = false;
-    _currentReconnectDelay = initialReconnectDelay;
-    _cleanup();
-    _doConnect();
+        // 2. Read it line by line, until it drops. An empty line ends an event:
+        //      event: call.ring
+        //      data: {"call_id": "call_1"}
+        final Stream<String> lines = response.stream
+            .transform(const Utf8Decoder(allowMalformed: true))
+            .transform(const LineSplitter());
+        String name = '';
+        String data = '';
+        await for (final String line in lines) {
+          if (line.startsWith('event:')) {
+            name = line.substring(6).trim();
+          } else if (line.startsWith('data:')) {
+            data += line.substring(5);
+          } else if (line.isEmpty) {
+            _addEvent(name, data);
+            name = '';
+            data = '';
+          }
+        }
+      } catch (_) {
+        // No network, the server refused, or close() was called
+      }
+      if (_isClosed) return;
+
+      // 3. Wait before connecting again
+      _httpClient.close();
+      _httpClient = http.Client(); // a closed one cannot be used again
+      _stateController.add(SseConnectionState.disconnected);
+      await Future<void>.delayed(reconnectDelay);
+    }
   }
 
-  /// Stop the SSE connection and cancel reconnect timers.
-  void close() {
-    _isExplicitlyClosed = true;
-    _connected = false;
-    _cleanup();
-    _emitState(SseConnectionState.disconnected);
-  }
-
-  /// Permanently close and release all resources.
-  void dispose() {
-    close();
-    _eventController.close();
-    _stateController.close();
-  }
-
-  // ─── Internal ──────────────────────────────────────────────────────
-
-  Future<void> _doConnect() async {
-    _emitState(SseConnectionState.connecting);
-
-    _httpClient = http.Client();
-
-    final Map<String, String> requestHeaders = <String, String>{
-      'Accept': 'text/event-stream',
-      'Cache-Control': 'no-cache',
-      if (token != null) 'Authorization': 'Bearer $token',
-      ...?headers,
-    };
-
+  /// Every event of the server is a JSON object; anything else is skipped.
+  void _addEvent(String name, String data) {
     try {
-      final http.Request request = http.Request('GET', Uri.parse(url));
-      request.headers.addAll(requestHeaders);
-
-      final http.StreamedResponse response = await _httpClient!.send(request);
-
-      if (response.statusCode != 200) {
-        throw http.ClientException(
-          'SSE connection failed: HTTP ${response.statusCode}',
-        );
+      final Object? json = jsonDecode(data);
+      if (json is Map<String, dynamic>) {
+        if (name.isNotEmpty) json['event'] = name; // the `event:` line
+        _eventController.add(json);
       }
-
-      _connected = true;
-      _currentReconnectDelay = initialReconnectDelay;
-      _emitState(SseConnectionState.connected);
-
-      // Parse the SSE text/event-stream byte stream
-      final StringBuffer buffer = StringBuffer();
-      String currentEvent = 'message';
-      StringBuffer currentData = StringBuffer();
-      String currentId = '';
-
-      _streamSubscription = response.stream.listen(
-        (List<int> bytes) {
-          buffer.write(utf8.decode(bytes, allowMalformed: true));
-
-          // Process complete lines
-          final String raw = buffer.toString();
-          final List<String> lines = raw.split(RegExp(r'\r?\n'));
-
-          // Keep the last potentially incomplete line in the buffer
-          buffer.clear();
-          buffer.write(lines.removeLast());
-
-          for (final String line in lines) {
-            final String trimmed = line.trim();
-
-            if (trimmed.isEmpty) {
-              // Empty line = end of SSE event block (\n\n)
-              if (currentData.isNotEmpty) {
-                final String rawData = currentData.toString();
-                dynamic parsedData = rawData;
-                try {
-                  parsedData = jsonDecode(rawData);
-                } catch (_) {
-                  // Keep as raw string if not valid JSON
-                }
-                _eventController.add(SseEvent(
-                  event: currentEvent,
-                  data: parsedData,
-                  id: currentId.isNotEmpty ? currentId : null,
-                ));
-                currentEvent = 'message';
-                currentData = StringBuffer();
-                currentId = '';
-              }
-              continue;
-            }
-
-            // Comment / keep-alive ping
-            if (trimmed.startsWith(':')) continue;
-
-            if (trimmed.startsWith('event:')) {
-              currentEvent = trimmed.substring(6).trim();
-            } else if (trimmed.startsWith('data:')) {
-              final String dataPart = trimmed.substring(5).trim();
-              if (currentData.isNotEmpty) {
-                currentData.write('\n');
-              }
-              currentData.write(dataPart);
-            } else if (trimmed.startsWith('id:')) {
-              currentId = trimmed.substring(3).trim();
-            }
-          }
-        },
-        onDone: () {
-          // Server closed the stream
-          _connected = false;
-          if (!_isExplicitlyClosed) {
-            _scheduleReconnect();
-          }
-        },
-        onError: (Object error) {
-          _connected = false;
-          if (!_isExplicitlyClosed) {
-            _scheduleReconnect();
-          }
-        },
-        cancelOnError: false,
-      );
-    } catch (error) {
-      _connected = false;
-      if (!_isExplicitlyClosed) {
-        _scheduleReconnect();
-      }
+    } on FormatException {
+      return;
     }
   }
 
-  void _scheduleReconnect() {
-    if (_isExplicitlyClosed) return;
-    _cleanup();
-    _emitState(SseConnectionState.disconnected);
-
-    // Exponential backoff with jitter
-    final Duration jitter = Duration(
-      milliseconds: Random().nextInt(1000),
-    );
-    final Duration delay = _currentReconnectDelay + jitter;
-    _currentReconnectDelay = Duration(
-      milliseconds: min(
-        (_currentReconnectDelay.inMilliseconds * 2),
-        maxReconnectDelay.inMilliseconds,
-      ),
-    );
-
-    _emitState(SseConnectionState.connecting);
-    _reconnectTimer = Timer(delay, () {
-      _reconnectTimer = null;
-      if (!_isExplicitlyClosed) {
-        _doConnect();
-      }
-    });
-  }
-
-  void _emitState(SseConnectionState state) {
-    if (!_stateController.isClosed) {
-      _stateController.add(state);
-    }
-  }
-
-  void _cleanup() {
-    _streamSubscription?.cancel();
-    _streamSubscription = null;
-    _httpClient?.close();
-    _httpClient = null;
-    _reconnectTimer?.cancel();
-    _reconnectTimer = null;
+  /// Stops for good. Safe to call twice.
+  void close() {
+    if (_isClosed) return;
+    _isClosed = true;
+    _httpClient.close();
+    _stateController
+      ..add(SseConnectionState.disconnected)
+      ..close();
+    _eventController.close();
   }
 }

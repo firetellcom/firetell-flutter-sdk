@@ -48,16 +48,13 @@ class RealtimeEvents {
     final SseStreamClient sseClient = SseStreamClient(url: url, token: token);
     _sseClient = sseClient;
     sseClient.events.listen(
-      (SseEvent event) => _dispatch(
-        event.event,
-        event.data as Map<String, dynamic>? ?? <String, dynamic>{},
-      ),
+      (Map<String, dynamic> event) => _dispatch('${event['event']}', event),
     );
     sseClient.connectionState.listen((SseConnectionState state) {
       _isConnected = state == SseConnectionState.connected;
       _emit(connectionState, state);
     });
-    sseClient.connect();
+    sseClient.receiveEvents();
   }
 
   /// Handles an SMS push payload. Returns false if it is anything else.
@@ -116,7 +113,7 @@ class RealtimeEvents {
 
   /// Closes the server stream; [connect] can open it again.
   void close() {
-    _sseClient?.dispose();
+    _sseClient?.close();
     _sseClient = null;
     _isConnected = false;
   }

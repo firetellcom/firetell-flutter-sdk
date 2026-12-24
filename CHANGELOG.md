@@ -32,6 +32,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ICE gathering stops as soon as a public address is found, after 2.5 seconds at
   most (was 6), so the callee rings sooner.
 - Audio calls start on the earpiece on Android.
+- The event stream (SSE) reconnects every 3 seconds instead of waiting up to 60 seconds.
 - **Breaking:** `CallSession` no longer has `iceServers`, `iceServersProvider` and the
   `IceServersProvider` typedef.
 - **Breaking:** `CallSession` only holds what both directions share. `makeOutboundCall`
@@ -53,6 +54,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Names and messages with accents received over SSE are no longer garbled when the
+  network splits them.
+- An SSE event that is not a JSON object is skipped instead of throwing.
+- `SseConnectionState.connecting` is reported once per attempt, and `disconnected` while
+  waiting for the next one.
 - An incoming call announced by both SSE and a push is opened once.
 - An incoming `call.offer` without a `type` can be accepted.
 - Early media (`call.sdp`) no longer causes the real answer to be ignored.
