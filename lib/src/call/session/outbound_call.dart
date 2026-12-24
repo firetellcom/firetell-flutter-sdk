@@ -56,10 +56,21 @@ class OutboundCall extends CallSession {
 
   // ─── Server events ─────────────────────────────────────────────────
 
+  @override
+  void _handleMessage(WsEventMessage serverMessage) {
+    switch (serverMessage.event) {
+      case WsEvents.callSdp:
+        _onSdp(serverMessage);
+      case WsEvents.callAnswered:
+        _onAnswered(serverMessage);
+      default:
+        super._handleMessage(serverMessage);
+    }
+  }
+
   /// `call.sdp`: while the callee's phone rings, the network sends its own
   /// waiting sound. It is applied as provisional (`pranswer`), so the real
   /// answer still works.
-  @override
   Future<void> _onSdp(WsEventMessage serverMessage) async {
     if (_hasRemoteAnswered) return; // already talking, no more waiting sound
 
@@ -75,7 +86,6 @@ class OutboundCall extends CallSession {
   }
 
   /// `call.answered`: the callee picked up.
-  @override
   Future<void> _onAnswered(WsEventMessage serverMessage) async {
     if (_hasRemoteAnswered) return; // already handled
 

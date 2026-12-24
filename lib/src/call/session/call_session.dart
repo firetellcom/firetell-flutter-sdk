@@ -386,15 +386,10 @@ abstract class CallSession {
 
   // ─── Server events ─────────────────────────────────────────────────
 
+  /// The events both directions share. Each direction adds its own.
   void _handleMessage(WsEventMessage serverMessage) {
     final Map<String, dynamic>? data = serverMessage.data;
     switch (serverMessage.event) {
-      case WsEvents.callOffer:
-        _onOffer(serverMessage);
-      case WsEvents.callSdp:
-        _onSdp(serverMessage);
-      case WsEvents.callAnswered:
-        _onAnswered(serverMessage);
       case WsEvents.callHeld:
         _applyRemoteDescription(serverMessage);
         _changeState(CallState.onHold, data: data);
@@ -460,15 +455,6 @@ abstract class CallSession {
         _changeState(state, data: data);
     }
   }
-
-  /// `call.offer`: only an incoming call reacts to it.
-  void _onOffer(WsEventMessage serverMessage) {}
-
-  /// `call.sdp`: only an outbound call reacts to it.
-  Future<void> _onSdp(WsEventMessage serverMessage) async {}
-
-  /// `call.answered`
-  Future<void> _onAnswered(WsEventMessage serverMessage);
 
   /// Runs when media connects. Only an outbound call waits for it.
   void _activateIfReady() {}

@@ -43,6 +43,18 @@ class IncomingCall extends CallSession {
 
   // ─── Server events ─────────────────────────────────────────────────
 
+  @override
+  void _handleMessage(WsEventMessage serverMessage) {
+    switch (serverMessage.event) {
+      case WsEvents.callOffer:
+        _onOffer(serverMessage);
+      case WsEvents.callAnswered:
+        _onAnswered(serverMessage);
+      default:
+        super._handleMessage(serverMessage);
+    }
+  }
+
   /// Only [accept] answers the call, whatever the server reports.
   @override
   void _onServerState(WsEventMessage serverMessage) {
@@ -56,7 +68,6 @@ class IncomingCall extends CallSession {
 
   /// The caller's offer arrived: the call rings, unless it is already answered
   /// and the offer only renegotiates it.
-  @override
   void _onOffer(WsEventMessage serverMessage) {
     final Map<String, dynamic> data = serverMessage.data ?? const {};
     final RTCSessionDescription? offer = _readDescription(serverMessage);
@@ -82,7 +93,6 @@ class IncomingCall extends CallSession {
   }
 
   /// The server confirmed our answer.
-  @override
   Future<void> _onAnswered(WsEventMessage serverMessage) async {
     unawaited(_applyRemoteDescription(serverMessage));
     _callState = CallState.active;
