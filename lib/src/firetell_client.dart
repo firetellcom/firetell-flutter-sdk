@@ -118,16 +118,16 @@ class FiretellClient {
   Stream<CallRingParams> get onCallRing => _events.callRing;
 
   /// New call created in workspace.
-  Stream<Map<String, dynamic>> get onCallCreated => _events.callCreated;
+  Stream<CallStatusEvent> get onCallCreated => _events.callCreated;
 
   /// Call started (ringing at destination).
-  Stream<Map<String, dynamic>> get onCallStarted => _events.callStarted;
+  Stream<CallStatusEvent> get onCallStarted => _events.callStarted;
 
   /// Call answered.
-  Stream<Map<String, dynamic>> get onCallAnswered => _events.callAnswered;
+  Stream<CallStatusEvent> get onCallAnswered => _events.callAnswered;
 
   /// Call ended.
-  Stream<Map<String, dynamic>> get onCallEnded => _events.callEnded;
+  Stream<CallStatusEvent> get onCallEnded => _events.callEnded;
 
   /// Call canceled (before answer).
   Stream<Map<String, dynamic>> get onCallCanceled => _events.callCanceled;

@@ -55,6 +55,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to `onCallRing` for incoming calls.
 - **Breaking:** the `ClientEvent` and `CallEvent` enums are removed: nothing used them. Use
   the `on...` streams of `FiretellClient` and `CallSession`.
+- **Breaking:** `onCallCreated`, `onCallStarted`, `onCallAnswered` and `onCallEnded` report
+  a `CallStatusEvent` instead of a JSON map. Replace `event['data']['call_id']` with
+  `event.callId`; the JSON is still in `event.raw`.
 
 ### Fixed
 

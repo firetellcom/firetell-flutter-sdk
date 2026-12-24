@@ -95,8 +95,8 @@ class _HomeScreenState extends State<HomeScreen> {
     });
 
     // 7. Listen to call lifecycle events
-    widget.client.onCallEnded.listen((Map<String, dynamic> data) {
-      _log('Ended: ${data['call_id'] ?? data['id'] ?? ''}');
+    widget.client.onCallEnded.listen((CallStatusEvent event) {
+      _log('Ended: ${event.callId}');
     });
 
     widget.client.onCallCanceled.listen((Map<String, dynamic> data) {

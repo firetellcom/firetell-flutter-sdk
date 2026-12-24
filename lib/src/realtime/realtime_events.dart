@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:developer' as developer;
 
+import '../data/calls/calls_model.dart';
 import '../data/conversations/conversations_model.dart';
 import '../models/call_ring_params.dart';
 import 'sse_events.dart';
@@ -37,10 +38,14 @@ class RealtimeEvents {
   Stream<SseConnectionState> get connectionState => _stateController.stream;
 
   Stream<CallRingParams> get callRing => _on(SseEvents.callRing).map(_callRingParams);
-  Stream<Map<String, dynamic>> get callCreated => _on(SseEvents.callCreated);
-  Stream<Map<String, dynamic>> get callStarted => _on(SseEvents.callStarted);
-  Stream<Map<String, dynamic>> get callAnswered => _on(SseEvents.callAnswered);
-  Stream<Map<String, dynamic>> get callEnded => _on(SseEvents.callEnded);
+  Stream<CallStatusEvent> get callCreated =>
+      _on(SseEvents.callCreated).map(CallStatusEvent.fromJson);
+  Stream<CallStatusEvent> get callStarted =>
+      _on(SseEvents.callStarted).map(CallStatusEvent.fromJson);
+  Stream<CallStatusEvent> get callAnswered =>
+      _on(SseEvents.callAnswered).map(CallStatusEvent.fromJson);
+  Stream<CallStatusEvent> get callEnded =>
+      _on(SseEvents.callEnded).map(CallStatusEvent.fromJson);
   Stream<Map<String, dynamic>> get callCanceled => _on(SseEvents.callCanceled);
   Stream<Map<String, dynamic>> get agentState =>
       _eventController.stream.where((Map<String, dynamic> event) =>
