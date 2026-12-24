@@ -33,8 +33,7 @@ firetell_flutter_sdk/
 │       │   └── ice_servers.dart            # Default STUN/TURN servers
 │       ├── enums/
 │       │   ├── call_state.dart             # Call lifecycle states
-│       │   ├── call_event.dart             # Call stream event types
-│       │   └── client_event.dart           # Client-level event types
+│       │   └── signaling_status.dart       # State of a call's WebSocket
 │       ├── models/
 │       │   ├── session.dart                # Auth session
 │       │   ├── call_information.dart       # Who is calling whom, audio or video
