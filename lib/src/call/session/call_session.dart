@@ -143,7 +143,8 @@ abstract class CallSession {
     readFallbackToken: () => fallbackTokenProvider?.call(),
     canReconnect: () => callId != null && !_isOver,
     onMessage: _handleMessage,
-    onConnectionError: () => _emit(CallState.error, reason: 'WebSocket error'),
+    onConnectionError: () =>
+        _notifyApp(CallState.error, reason: 'WebSocket error'),
     onClosed: () {
       if (active) destroy(sendHangup: false);
     },
@@ -401,7 +402,7 @@ abstract class CallSession {
       case WsEvents.callCamera:
         // The other party turned their camera on or off
         final bool enabled = data?['enabled'] != false;
-        _emit(_callState, data: {'event': 'camera', 'enabled': enabled});
+        _notifyApp(_callState, data: {'event': 'camera', 'enabled': enabled});
       case WsEvents.callEnded ||
             WsEvents.callRejected ||
             WsEvents.callCanceled ||
@@ -498,7 +499,7 @@ abstract class CallSession {
   }) {
     _callState = state;
     if (_isAnswered || _isOver) _setRingback(false);
-    _emit(state, reason: reason, data: data);
+    _notifyApp(state, reason: reason, data: data);
   }
 
   void _setRingback(bool isNeeded) {
@@ -507,7 +508,8 @@ abstract class CallSession {
     _ringbackController.add(isNeeded);
   }
 
-  void _emit(CallState state, {String? reason, Map<String, dynamic>? data}) {
+  void _notifyApp(CallState state,
+      {String? reason, Map<String, dynamic>? data}) {
     if (_stateController.isClosed) return;
     _stateController.add((state: state, reason: reason, data: data));
   }

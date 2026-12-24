@@ -96,7 +96,7 @@ class IncomingCall extends CallSession {
   Future<void> _onAnswered(WsEventMessage serverMessage) async {
     unawaited(_applyRemoteDescription(serverMessage));
     _callState = CallState.active;
-    _emit(CallState.answered, data: serverMessage.data);
+    _notifyApp(CallState.answered, data: serverMessage.data);
   }
 
   bool _offersVideo(RTCSessionDescription offer) =>
