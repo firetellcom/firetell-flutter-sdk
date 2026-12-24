@@ -180,14 +180,7 @@ class FiretellClient {
     defaultWebSocketUrl:
         'wss://${_baseUrl.replaceFirst(RegExp(r'^https?://'), '')}/ws',
   );
-  late final RealtimeEvents _events = RealtimeEvents(
-    onIncomingCall: (CallRingParams params) {
-      // Without a token, only the push for this call can open it
-      if (params.callToken.isEmpty) return;
-      _callManager.handleIncomingCall(params).ignore();
-    },
-    onCallOver: _callManager.closeCall,
-  );
+  late final RealtimeEvents _events = RealtimeEvents();
 
   // ─── Initialization ────────────────────────────────────────────────
 
@@ -204,6 +197,20 @@ class FiretellClient {
   /// Loads the workspace settings, opens the event stream, then completes
   /// [ready].
   Future<void> _initialize() async {
+    // The SDK listens to the same events as the app, but first: when the app
+    // hears about a call, it is already in [activeCalls]
+    _events.callRing.listen((CallRingEvent event) {
+      // Without a token, only the push for this call can open it
+      if (event.callToken.isEmpty) return;
+      _callManager.handleIncomingCall(event);
+    });
+    _events.callEnded.listen((CallStatusEvent event) {
+      _callManager.closeCall(event.callId);
+    });
+    _events.callCanceled.listen((Map<String, dynamic> event) {
+      _callManager.closeCall(CallStatusEvent.fromJson(event).callId);
+    });
+
     try {
       final Map<String, dynamic> metadata =
           await _apiClient.get(ApiEndpoints.workspaceMetadata);

@@ -4,22 +4,11 @@ import 'dart:convert';
 import '../data/calls/calls_model.dart';
 import '../data/conversations/conversations_model.dart';
 import '../models/call_ring_event.dart';
-import '../models/call_ring_params.dart';
 import 'sse_events.dart';
 import 'sse_stream_client.dart';
 
 /// Turns server events (SSE and push) into typed streams.
 class RealtimeEvents {
-  RealtimeEvents({
-    required this.onIncomingCall,
-    required this.onCallOver,
-  });
-
-  final void Function(CallRingParams params) onIncomingCall;
-
-  /// A call ended or was canceled.
-  final void Function(String callId) onCallOver;
-
   /// Every server event, as the server sent it.
   final StreamController<Map<String, dynamic>> _eventController =
       StreamController<Map<String, dynamic>>.broadcast();
@@ -86,17 +75,8 @@ class RealtimeEvents {
     return true;
   }
 
-  /// Passes the event to the app, then does the SDK's own part.
   void _onEvent(Map<String, dynamic> event) {
-    if (_eventController.isClosed) return;
-    _eventController.add(event);
-
-    switch (event['event']) {
-      case SseEvents.callRing:
-        onIncomingCall(CallRingEvent.fromJson(event));
-      case SseEvents.callEnded || SseEvents.callCanceled:
-        onCallOver(_callIdIn(event));
-    }
+    if (!_eventController.isClosed) _eventController.add(event);
   }
 
   /// Closes the server stream; [connect] can open it again.
@@ -128,13 +108,4 @@ class RealtimeEvents {
 
   String? _eventNameIn(Object? source) =>
       source is Map ? source['event']?.toString() : null;
-
-  String _callIdIn(Map<String, dynamic> data) {
-    final Object? nested = data['data'];
-    final Object? callId =
-        (nested is Map ? nested['call_id'] ?? nested['id'] : null) ??
-            data['call_id'] ??
-            data['id'];
-    return callId?.toString() ?? '';
-  }
 }

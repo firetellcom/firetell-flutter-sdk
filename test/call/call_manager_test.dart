@@ -173,6 +173,24 @@ void main() {
     });
   });
 
+  test('incoming: the call is in activeCalls when the app hears the ring', () async {
+    await backend.run(() async {
+      final FiretellClient client =
+          FiretellClient(jwt: fakeJwt(), domain: 'ws_test.firetell.app');
+      final List<bool> isCallKnown = <bool>[];
+      // As early as an app can listen
+      client.onCallRing.listen((CallRingEvent event) =>
+          isCallKnown.add(client.activeCalls.containsKey(event.callId)));
+      await waitFor(() => backend.hasSseListener);
+
+      backend.emitSse('call.ring', ring());
+      await waitFor(() => isCallKnown.isNotEmpty);
+      expect(isCallKnown, <bool>[true]);
+      await waitFor(() => server.events('session.connect').isNotEmpty);
+      client.destroy();
+    });
+  });
+
   test('incoming: SSE ring opens a session that can be accepted', () async {
     await withClient((FiretellClient client) async {
       final List<CallRingParams> rings = <CallRingParams>[];
