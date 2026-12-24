@@ -22,7 +22,7 @@ firetell_flutter_sdk/
 │       │   │   └── incoming_call.dart      # Steps of answering a call
 │       │   ├── call_webrtc_service.dart    # WebRTC: microphone, SDP, Full ICE
 │       │   ├── call_websocket_service.dart # Per-call WebSocket: auth, ping, reconnect
-│       │   ├── ws_event.dart               # WebSocket event names
+│       │   ├── ws_events.dart              # WebSocket event names
 │       │   ├── ice_server_manager.dart     # TURN credentials refresh
 │       │   └── ice_server_cache.dart       # Local ICE server cache
 │       ├── realtime/

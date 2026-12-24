@@ -17,7 +17,7 @@ import '../../models/ws_message.dart';
 import '../call_webrtc_service.dart';
 import '../call_websocket_service.dart';
 import '../ice_server_manager.dart';
-import '../ws_event.dart';
+import '../ws_events.dart';
 
 part 'incoming_call.dart';
 part 'outbound_call.dart';

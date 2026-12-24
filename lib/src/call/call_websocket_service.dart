@@ -8,7 +8,7 @@ import '../constants/signaling.dart';
 import '../enums/signaling_status.dart';
 import '../models/ws_message.dart';
 import '../utils/jwt_decoder.dart';
-import 'ws_event.dart';
+import 'ws_events.dart';
 
 /// The WebSocket of one call: authentication, keep-alive and reconnect.
 ///
