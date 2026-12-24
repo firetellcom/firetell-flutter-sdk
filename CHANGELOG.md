@@ -58,6 +58,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Breaking:** `onCallCreated`, `onCallStarted`, `onCallAnswered` and `onCallEnded` report
   a `CallStatusEvent` instead of a JSON map. Replace `event['data']['call_id']` with
   `event.callId`; the JSON is still in `event.raw`.
+- **Breaking:** `FiretellClient.onError` is removed, and the `system.error` event of the
+  stream no longer ends the session. A failed login is thrown by `ready`.
 
 ### Fixed
 

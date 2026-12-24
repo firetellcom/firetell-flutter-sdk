@@ -17,7 +17,4 @@ abstract final class SseEvents {
   static const String messageSent = 'message.sent';
   static const String messageUpdated = 'message.updated';
   static const String conversationUpdated = 'conversation.updated';
-
-  // System
-  static const String systemError = 'system.error';
 }

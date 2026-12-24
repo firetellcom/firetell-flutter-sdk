@@ -111,14 +111,9 @@ client.destroy();
 
 ## Error Handling
 
-```dart
-client.onError.listen((error) {
-  print('Client error: $error');
-
-  // Special case: SSE connection limit exceeded
-  // (e.g., same agent logged in on too many devices)
-});
-```
+- A failed login is thrown by `client.ready`: see [Waiting for Ready](#waiting-for-ready).
+- A dropped connection is reported by `client.onConnectionState`: see
+  [SSE Connection State](#sse-connection-state).
 
 ## JWT token generation from your backend
 

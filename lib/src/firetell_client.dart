@@ -138,9 +138,6 @@ class FiretellClient {
   /// Session state changed (null on logout/destroy).
   Stream<Session?> get onSession => _sessionController.stream;
 
-  /// Error event.
-  Stream<Object> get onError => _errorController.stream;
-
   /// SSE connection state changes.
   Stream<SseConnectionState> get onConnectionState => _events.connectionState;
 
@@ -165,8 +162,6 @@ class FiretellClient {
   final Completer<Session> _readyCompleter = Completer<Session>();
   final StreamController<Session?> _sessionController =
       StreamController<Session?>.broadcast();
-  final StreamController<Object> _errorController =
-      StreamController<Object>.broadcast();
 
   late final ApiClient _apiClient =
       ApiClient(baseUrl: _baseUrl, readToken: () => _jwt);
@@ -192,11 +187,6 @@ class FiretellClient {
       _callManager.handleIncomingCall(params).ignore();
     },
     onCallOver: _callManager.closeCall,
-    onConnectionRejected: (Exception error) {
-      _session = null;
-      _errorController.add(error);
-      _sessionController.add(null);
-    },
   );
 
   // ─── Initialization ────────────────────────────────────────────────
@@ -479,6 +469,5 @@ class FiretellClient {
     _jwtPayload = null;
     _jwt = '';
     _sessionController.close();
-    _errorController.close();
   }
 }

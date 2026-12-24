@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:developer' as developer;
 
 import '../data/calls/calls_model.dart';
 import '../data/conversations/conversations_model.dart';
@@ -13,16 +12,12 @@ class RealtimeEvents {
   RealtimeEvents({
     required this.onIncomingCall,
     required this.onCallOver,
-    required this.onConnectionRejected,
   });
 
   final void Function(CallRingParams params) onIncomingCall;
 
   /// A call ended or was canceled.
   final void Function(String callId) onCallOver;
-
-  /// The server refused the stream and it will not be reopened.
-  final void Function(Exception error) onConnectionRejected;
 
   /// Every server event, as the server sent it.
   final StreamController<Map<String, dynamic>> _eventController =
@@ -99,14 +94,6 @@ class RealtimeEvents {
         onIncomingCall(_callRingParams(event));
       case SseEvents.callEnded || SseEvents.callCanceled:
         onCallOver(_callIdIn(event));
-      case SseEvents.systemError:
-        developer.log('SSE system error: $event', name: 'FiretellSDK');
-        if (event['code'] == 'SSE_LIMIT_EXCEEDED') {
-          _sseClient?.close();
-          onConnectionRejected(
-            Exception(event['message'] ?? 'SSE connection limit exceeded'),
-          );
-        }
     }
   }
 

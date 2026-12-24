@@ -190,7 +190,6 @@ Accept: text/event-stream
 | `call.canceled` | Call canceled (before answer)           |
 | `agent.state`   | Agent state changed                     |
 | `system.ping`   | Keep-alive (ignored)                    |
-| `system.error`  | Server error (e.g., SSE_LIMIT_EXCEEDED) |
 
 ### Reconnection
 

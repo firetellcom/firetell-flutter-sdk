@@ -57,21 +57,6 @@ void main() {
     });
   }
 
-  test('SSE limit exceeded reports an error and ends the session', () async {
-    await withClient((FiretellClient client, FakeBackend backend) async {
-      final Future<Object> error = client.onError.first;
-      final Future<Session?> session = client.onSession.first;
-      backend.emitSse('system.error', <String, dynamic>{
-        'code': 'SSE_LIMIT_EXCEEDED',
-        'message': 'Too many devices'
-      });
-      expect((await error).toString(), 'Exception: Too many devices');
-      expect(await session, isNull);
-      expect(client.session, isNull);
-      await waitFor(() => !client.isConnected);
-    });
-  });
-
   test('push payloads are accepted flat, nested and JSON-encoded', () async {
     await withClient((FiretellClient client, FakeBackend backend) async {
       final List<String> bodies = <String>[];
